@@ -208,10 +208,10 @@ elif [ "${LOCALVERSION+set}" != "set" ]; then
 	scm_version="$(scm_version --short)"
 fi
 
-# redwood: release the kernel as Suvkernel, like the 5.4 builds, instead of
-# Kleaf's -android16-6-maybe-dirty plus the lahaina -4k. Keep an explicit
-# android17-5 tag so KernelSU reads the KMI generation as kg5
+# redwood: release the kernel as <version>-android17-5 instead of Kleaf's
+# -android16-6-maybe-dirty plus the lahaina -4k. That keeps the GKI release
+# format, and android17-5 makes KernelSU read the KMI generation as kg5
 # (android17-6.18-kg5): this tree's struct layout matches the gen5 (6.18.32)
 # DDK the LKM is built against, so the manager must not default to the newest
 # kg6 module, which bootloops on this kernel.
-echo "${KERNELVERSION}-android17-5-Suvkernel"
+echo "${KERNELVERSION}-android17-5"
