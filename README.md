@@ -76,22 +76,10 @@ platform from the 6.12 CLO kernel onto Android Common Kernel 6.18.
 
 ## Building
 
-One script builds the kernel, all 311 modules, `dtbo.img` and a flashable
-zip on any x86_64 Linux machine. It downloads its own pinned toolchain.
-
-```sh
-git clone --depth=1 https://github.com/Suvkernel/redwood-6.18-kernel
-cd redwood-6.18-kernel
-./build.sh
-```
-
-The results land in `../redwood-618-build/dist`. [BUILDING.md](BUILDING.md)
-covers the requirements, the single steps, the options and what to watch
-out for.
-
-To build a ROM, use the
-[prebuilt](https://github.com/Suvkernel/device_xiaomi_redwood-kernel-6.18)
-and nothing has to be compiled.
+This tree is built inline with the ROM by the redwood device tree
+(`REDWOOD_KERNEL=6.18`), together with redwood-6.18-modules and
+redwood-6.18-devicetrees. `redwood/modules.list` and `redwood/modules.load`
+are the modules it ships and loads.
 
 ## Updating
 
