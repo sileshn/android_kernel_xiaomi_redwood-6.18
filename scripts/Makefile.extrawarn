@@ -212,6 +212,17 @@ KBUILD_CFLAGS += -Wno-unused-parameter
 
 endif
 
+# redwood: Qualcomm's lahaina drivers carried in this tree trip a lot of
+# harmless warnings 6.18 turns on: missing prototypes, unused functions,
+# redefined macros. Turn those off; frame size warnings stay on, they can
+# point at a real stack overflow.
+ifdef CONFIG_ARCH_LAHAINA
+KBUILD_CFLAGS += -Wno-missing-prototypes
+KBUILD_CFLAGS += -Wno-unused-function
+KBUILD_CFLAGS += -Wno-macro-redefined
+KBUILD_CFLAGS += $(call cc-option, -Wno-unterminated-string-initialization)
+endif
+
 #
 # W=e and CONFIG_WERROR - error out on warnings
 #
