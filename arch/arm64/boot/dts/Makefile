@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0
+
+# redwood: the dtb is prebuilt and the dtbo comes from the devicetrees repo, so
+# none of these are used. The Qualcomm dt-bindings in this tree don't match the
+# upstream ones some of them include (hamoa: GPU_CX_GDSC, MDSS_GDSC), and the
+# LineageOS kernel build always runs "make dtbs", so build none of them.
+ifndef CONFIG_ARCH_LAHAINA
 subdir-y += actions
 subdir-y += airoha
 subdir-y += allwinner
@@ -38,3 +44,4 @@ subdir-y += tesla
 subdir-y += ti
 subdir-y += toshiba
 subdir-y += xilinx
+endif
