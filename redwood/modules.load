@@ -186,10 +186,8 @@ usb_f_gsi.ko
 usb_f_qdss.ko
 phy-generic.ko
 phy-msm-ssusb-qmp.ko
-phy-qcom-emu.ko
 phy-msm-snps-hs.ko
 redriver.ko
-nb7vpq904m.ko
 ucsi_qti_glink.ko
 qcom-spmi-wled.ko
 zsmalloc.ko
@@ -220,7 +218,6 @@ goodix_berlin_spi.ko
 goodix_fp.ko
 gsim.ko
 hdcp_qseecom_dlkm.ko
-hdmi_dlkm.ko
 icnss2.ko
 ioncompat.ko
 ipam.ko

@@ -32,7 +32,6 @@ cnss_utils.ko
 cpu_hotplug.ko
 cpu_voltage_cooling.ko
 cqhci.ko
-crc-itu-t.ko
 crm-v2.ko
 dcc_v2.ko
 dcvs_fp.ko
@@ -63,7 +62,6 @@ gpucc-sc7280.ko
 gsim.ko
 hci_uart.ko
 hdcp_qseecom_dlkm.ko
-hdmi_dlkm.ko
 heap_mem_ext_v01.ko
 hwkm.ko
 i2c-msm-geni.ko
@@ -109,7 +107,6 @@ msm_qmp.ko
 msm_sharedmem.ko
 msm_show_resume_irq.ko
 native_dlkm.ko
-nb7vpq904m.ko
 nvmem_qcom-spmi-sdam.ko
 nvmem_qfprom.ko
 nxp-nci.ko
@@ -118,7 +115,6 @@ pdr_interface.ko
 phy-generic.ko
 phy-msm-snps-hs.ko
 phy-msm-ssusb-qmp.ko
-phy-qcom-emu.ko
 phy-qcom-ufs-qmp-v4-yupik.ko
 phy-qcom-ufs.ko
 pinctrl-msm.ko
@@ -146,7 +142,6 @@ qcom-hv-haptics.ko
 qcom-i2c-pmic.ko
 qcom-ipcc.ko
 qcom-pdc.ko
-qcom-phy-lib.ko
 qcom-pm8008-regulator.ko
 qcom-pm8008.ko
 qcom-pmu-lib.ko
