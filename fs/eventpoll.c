@@ -1690,7 +1690,12 @@ static int ep_create_wakeup_source(struct epitem *epi)
 	struct wakeup_source *ws;
 	char ws_name[64];
 
-	strscpy(ws_name, "eventpoll", sizeof(ws_name));
+	/*
+	 * redwood: name the wakeup sources after the process that asks for
+	 * them, as Android's kernels do, so the ones keeping the device awake
+	 * can be told apart instead of all showing as [timerfd] or eventpoll
+	 */
+	snprintf(ws_name, sizeof(ws_name), "epoll_%s", current->comm);
 	trace_android_vh_ep_create_wakeup_source(ws_name, sizeof(ws_name));
 	if (!epi->ep->ws) {
 		epi->ep->ws = wakeup_source_register(NULL, ws_name);
@@ -1699,7 +1704,8 @@ static int ep_create_wakeup_source(struct epitem *epi)
 	}
 
 	take_dentry_name_snapshot(&n, epi->ffd.file->f_path.dentry);
-	strscpy(ws_name, n.name.name, sizeof(ws_name));
+	snprintf(ws_name, sizeof(ws_name), "epoll_%s_file:%s", current->comm,
+		 n.name.name);
 	trace_android_vh_ep_create_wakeup_source(ws_name, sizeof(ws_name));
 	ws = wakeup_source_register(NULL, ws_name);
 	release_dentry_name_snapshot(&n);
