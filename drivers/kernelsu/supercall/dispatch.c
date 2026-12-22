@@ -876,17 +876,9 @@ char hook_type[] = "Branch Link x/3";
 #elif defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE)
 const char *hook_type = "Syscall Table Tamper";
 #elif defined(CONFIG_KSU_KPROBES_KSUD)
-# ifdef CONFIG_KSU_SUSFS
-const char *hook_type = "De-inlined SUSFS / Hybrid";
-# else
 const char *hook_type = "Hybrid";
-# endif
 #else
-# ifdef CONFIG_KSU_SUSFS
-const char *hook_type = "De-inlined SUSFS / Manual";
-# else
 const char *hook_type = "Manual";
-# endif
 #endif
 
 static int do_get_hook_type(void __user *arg)

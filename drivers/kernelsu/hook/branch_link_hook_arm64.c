@@ -299,7 +299,7 @@ unhook_sct:
 	return ret;
 }
 
-static inline int bl_hook_vfs_statx(void)
+static int bl_hook_vfs_statx(void)
 {
 	int ret;
 	uintptr_t target_callsite;
@@ -336,7 +336,7 @@ static inline int bl_hook_vfs_statx(void)
 	return ret;
 }
 
-static inline int bl_hook_vfs_fstatat(void)
+static int bl_hook_vfs_fstatat(void)
 {
 	int ret;
 	uintptr_t target_callsite;
@@ -378,7 +378,7 @@ static int bl_hook_newfstatat(void)
 	return bl_hook_vfs_fstatat();
 }
 
-static inline int bl_hook_do_execveat_common(void)
+static int bl_hook_do_execveat_common(void)
 {
 	int ret, ret2;
 	uintptr_t symbol_addr;
@@ -426,7 +426,7 @@ static inline int bl_hook_do_execveat_common(void)
 }
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
-static inline int bl_hook_do_execve_file(void)
+static int bl_hook_do_execve_file(void)
 {
 	int ret, ret2;
 	uintptr_t symbol_addr;
@@ -485,7 +485,7 @@ static inline int bl_hook_do_execve_file(void)
 	int (*)(DO_EXECVE_TYPE_struct): 1	\
 )
 
-static inline int bl_hook_do_execve_common(void)
+static int bl_hook_do_execve_common(void)
 {
 	int ret;
 	uintptr_t symbol_addr;
@@ -551,10 +551,9 @@ static int bl_hook_execve(void)
 
 static int bl_hack_init_thread(void *data)
 {
-	set_user_nice(current, 19); // low prio
 	extern char hook_type[];
-	while (READ_ONCE(ksu_input_hook))
-		msleep(5000);
+	if (READ_ONCE(ksu_input_hook))
+		return -EAGAIN;
 
 	bool faccessat = !!!bl_hook_faccessat();
 	bool newfstatat = !!!bl_hook_newfstatat();
@@ -565,7 +564,6 @@ static int bl_hack_init_thread(void *data)
 	hook_type[12] = 48 + faccessat + newfstatat + execve;
 
 	dotted_kallsyms_destroy_hash_array();
-
 	return 0;
 }
 
@@ -577,12 +575,12 @@ static int ksu_branch_link_patch_init()
 	syscall_table_sucompat_enable();
 
 	/**
-	 *  we move sucompat hook initialization to a kthread
-	 *  due to it falling back to a bruteforce ksym lookup if !kprobes
-	 *  it somewhat takes 0.5 ~ 1s to scan whole kernel _stext to _etext
-	 *  so this better be offloaded
+	 * we move sucompat hook initialization to a kthread
+	 * due to it falling back to a bruteforce ksym lookup if !kprobes
+	 * it somewhat takes 0.5 ~ 1s to scan whole kernel _stext to _etext
+	 * so this better be offloaded
 	 */
-	kthread_run(bl_hack_init_thread, nullptr, "kthread");
+	kworker_poll(bl_hack_init_thread, nullptr, 5000);
 
 	return 0;
 }

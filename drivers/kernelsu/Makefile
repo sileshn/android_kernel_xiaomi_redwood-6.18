@@ -28,7 +28,7 @@ KSU_EXPECTED_HASH := 79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c698
 endif
 
 ifndef KSU_PACKAGE_NAME
-KSU_PACKAGE_NAME := me.weishu.kernelsu
+KSU_PACKAGE_NAME := com.kowx712.supermanager
 endif
 
 ifdef KSU_MANAGER_PACKAGE
@@ -54,9 +54,10 @@ $(info -- KernelSU/compat: iterate_dir found!)
 CFLAGS_ksu.o += -DKSU_HAS_ITERATE_DIR
 endif
 
-# Only skip wrapping ->iterate when the kernel no longer has it
-ifneq ($(shell grep -q "\*iterate[^_]" $(srctree)/include/linux/fs.h; echo $$?),0)
-CFLAGS_ksu.o += -DKSU_NO_FOP_ITERATE
+# look for ->iterate on f_op struct, some kernels drop it before 6.6
+ifeq ($(shell grep -w "iterate" $(srctree)/include/linux/fs.h 2>/dev/null | grep -q "dir_context"; echo $$?),0)
+$(info -- KernelSU/compat: f_op->iterate found!)
+CFLAGS_ksu.o += -DKSU_HAS_FOP_ITERATE
 endif
 
 ifeq ($(shell grep -q "struct type_datum \*\*type_val_to_struct;" $(srctree)/security/selinux/ss/policydb.h; echo $$?),0)

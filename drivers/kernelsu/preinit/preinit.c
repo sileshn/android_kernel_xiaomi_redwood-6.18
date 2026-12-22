@@ -186,8 +186,7 @@ static noinline void do_ksu_preinit_execve(void **filename_kernel, const char __
 		pr_info("preinit: sys_execve: %s with selinux_setup! \n", INIT_PATH);
 	}
 
-	kthread_run(ksu_disable_preinit_branch, nullptr, "kthread");
-
+	kworker_run(ksu_disable_preinit_branch, nullptr);
 	ksu_stage_preinit_binary((void ***)u_argv, (void ***)u_envp);
 }
 

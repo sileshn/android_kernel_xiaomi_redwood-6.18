@@ -124,13 +124,13 @@
 #define KSU_CAN_USE_FGETPRIORITY
 #endif
 
-#include "downstream/slow_avc_audit_defs.h"
-#include "downstream/tiny_sulog.h"
-#include "downstream/toolkit.h"
-
 #ifdef CONFIG_KSU_HOSTSREDIRECT
 #include "downstream/ksu_hostsredirect.h"
 #endif
+
+#include "downstream/slow_avc_audit_defs.h"
+#include "downstream/tiny_sulog.h"
+#include "downstream/toolkit.h"
 
 // unity build
 #include "policy/allowlist.c"
@@ -354,7 +354,7 @@ static int __init kernelsu_lkm_init(void)
 	on_boot_completed();
 
 	ksu_feature_apply_forced();
-	kthread_run(ksu_disable_preinit_branch, nullptr, "kthread");
+	kworker_run(ksu_disable_preinit_branch, nullptr);
 
 	if (!!getenforce())
 		return 0;

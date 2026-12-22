@@ -53,6 +53,8 @@ static_assert(1 == 0, "LE only!");
  *	- something something, init (2611XX)
  *	- blah blah, forgot to create logs (2612XX)
  *	- run code_cave scan inside smp_run_cpus_parked, minimizes critical window atleast (261213)
+ *
+ * It's free real estate!
  */
 static void generate_trampoline(uint32_t buf[], uint64_t target)
 {
@@ -74,13 +76,13 @@ nodiscard static int hunt_entry_text_code_cave(void *cave_end)
 	uintptr_t entry_text_start_p = (uintptr_t)__entry_text_start;
 	uintptr_t entry_text_end_p = (uintptr_t)__entry_text_end;
 #elif LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)
-	uintptr_t entry_text_start_p = (uintptr_t)kallsyms_lookup_name("compat_sys_sigreturn_wrapper");
-	uintptr_t entry_text_end_p = (uintptr_t)kallsyms_lookup_name("compat_sys_call_table");
+	uintptr_t entry_text_start_p = kallsyms_lookup_name("compat_sys_sigreturn_wrapper");
+	uintptr_t entry_text_end_p = kallsyms_lookup_name("compat_sys_call_table");
 	if (!entry_text_start_p || !entry_text_end_p)
 		return -ENOENT;
 #else
-	uintptr_t entry_text_start_p = (uintptr_t)kallsyms_lookup_name("__entry_text_start");
-	uintptr_t entry_text_end_p = (uintptr_t)kallsyms_lookup_name("__entry_text_end");
+	uintptr_t entry_text_start_p = kallsyms_lookup_name("__entry_text_start");
+	uintptr_t entry_text_end_p = kallsyms_lookup_name("__entry_text_end");
 	if (!entry_text_start_p || !entry_text_end_p)
 		return -ENOENT;
 #endif
