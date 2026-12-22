@@ -469,10 +469,8 @@ static int persistent_allow_list_pre(void *data)
 	 */
 	mutex_lock_guard(&ksu_uid_policy_mutex);
 	pr_info("do_persistent_allow_list: pid: %d started\n", current->pid);
-	scoped_with_init_fs() {
-		escape_to_root_forced();
+	scoped_with_init_fs()
 		do_persistent_allow_list();
-	}
 	pr_info("do_persistent_allow_list: pid: %d exit\n", current->pid);
 	return 0;
 }

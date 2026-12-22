@@ -72,7 +72,7 @@ static int vmap_patch_u32_nosync(void *addr_in, uint32_t insn)
 	return ret;
 }
 
-// NOTE: caller must hold text_mutex and handle syncing
+// NOTE: caller must hold text_mutex
 static int arm64_insn_patch_text_nosync(void *addrs[], u32 insns[], int cnt)
 {
 	lockdep_assert_held(text_mutex_p);
@@ -81,11 +81,16 @@ static int arm64_insn_patch_text_nosync(void *addrs[], u32 insns[], int cnt)
 		return -EPERM;
 	}
 
+	might_sleep();
+
 	int res = 0;
 	for (int i = 0; i < cnt; i++) {
 		res = vmap_patch_u32_nosync(addrs[i], insns[i]);
-		if (res) break;
+		if (res)
+			return res;
 	}
+
+	kick_all_cpus_sync();
 	return res;
 }
 

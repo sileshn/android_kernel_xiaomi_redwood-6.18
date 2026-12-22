@@ -142,6 +142,8 @@ static int create_landing_pad_kernel_core(uintptr_t *input)
 		return -ENOENT;
 	}
 
+	mutex_lock_guard(text_mutex_p);
+
 	uintptr_t cave_end;
 	int ret = pause_machine(hunt_entry_text_code_cave, (void *)&cave_end);
 	if (ret) {
@@ -162,7 +164,7 @@ static int create_landing_pad_kernel_core(uintptr_t *input)
 	};
 
 	generate_trampoline(arr_insn, target);
-	ret = arm64_insn_patch_text(arr_addr, arr_insn, 4);
+	ret = arm64_insn_patch_text_nosync(arr_addr, arr_insn, 4);
 	if (ret) {
 		pr_info("%s: err: %d\n", __func__, ret);
 		return ret;
