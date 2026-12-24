@@ -28,7 +28,7 @@ KSU_EXPECTED_HASH := 79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c698
 endif
 
 ifndef KSU_PACKAGE_NAME
-KSU_PACKAGE_NAME := com.kowx712.supermanager
+KSU_PACKAGE_NAME := com.rifsxd.ksunext
 endif
 
 ifdef KSU_MANAGER_PACKAGE
