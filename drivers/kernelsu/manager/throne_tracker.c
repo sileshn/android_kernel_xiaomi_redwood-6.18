@@ -42,10 +42,26 @@ struct uid_data {
 	char package[KSU_MAX_PACKAGE_NAME];
 };
 
-static void crown_manager(const char *apk, struct list_head *uid_data)
+static void crown_manager(const char *apk_dir, struct list_head *uid_data, bool by_pkg)
 {
 	struct list_head *list = (struct list_head *)uid_data;
 	struct uid_data *np;
+	char pkg[KSU_MAX_PACKAGE_NAME];
+
+	if (by_pkg) {
+		if (get_pkg_from_apk_dir_path(pkg, apk_dir) < 0) {
+			pr_err("Failed to get package name from apk dir path: %s\n", apk_dir);
+			return;
+		}
+		list_for_each_entry (np, list, list) {
+			if (strncmp(np->package, pkg, KSU_MAX_PACKAGE_NAME) == 0) {
+				pr_info("Crowning spoofed manager %s: uid=%d\n", pkg, np->uid);
+				ksu_set_manager_appid(np->uid);
+				break;
+			}
+		}
+		return;
+	}
 
 	list_for_each_entry (np, list, list) {
 		if (test_extra_pkgs(np->package) || strncmp(np->package, KSU_PACKAGE_NAME, KSU_MAX_PACKAGE_NAME) == 0) {
@@ -68,6 +84,7 @@ struct my_dir_context {
 	char *parent_dir;
 	void *private_data;
 	int depth;
+	bool any_pkg;
 };
 // https://docs.kernel.org/filesystems/porting.html
 // filldir_t (readdir callbacks) calling conventions have changed. Instead of returning 0 or -E... it returns bool now. false means "no more" (as -E... used to) and true - "keep going" (as 0 in old calling conventions). Rationale: callers never looked at specific -E... values anyway. -> iterate_shared() instances require no changes at all, all filldir_t ones in the tree converted.
@@ -146,9 +163,8 @@ static FILLDIR_RETURN_TYPE my_actor(MY_ACTOR_CTX_ARG, const char *name, int name
 
 	// now put this on candidate_path
 	if (d_type == DT_REG && namelen == 8 && !memcmp(name, "base.apk", 8)) {
-		if (maybe_manager_apk_dir(my_ctx->parent_dir)) {
+		if (my_ctx->any_pkg || maybe_manager_apk_dir(my_ctx->parent_dir)) {
 			snprintf(candidate_path, DATA_PATH_LEN, "%s/%.*s", my_ctx->parent_dir, namelen, name);
-			strcpy(cached_manager_apk_path, candidate_path);
 		}
 		// As soon as we met the base.apk, we can stop
 		return FILLDIR_ACTOR_STOP;
@@ -164,7 +180,7 @@ static FILLDIR_RETURN_TYPE my_actor(MY_ACTOR_CTX_ARG, const char *name, int name
 #define ksu_get_magic(x) ((x)->f_path.dentry->d_inode->i_sb->s_magic)
 #endif
 
-static noinline void search_manager(const char *path, int depth, struct list_head *uid_data)
+static noinline void search_manager(const char *path, int depth, struct list_head *uid_data, bool any_pkg)
 {
 	int i, stop = 0;
 	struct list_head data_path_list;
@@ -193,7 +209,8 @@ static noinline void search_manager(const char *path, int depth, struct list_hea
 							.data_path_list = &data_path_list,
 							.parent_dir = pos->dirpath,
 							.private_data = candidate_path,
-							.depth = pos->depth };
+							.depth = pos->depth,
+							.any_pkg = any_pkg };
 			struct file *file = ksu_filp_open_nonotify(pos->dirpath, O_RDONLY | O_NOFOLLOW | O_NOATIME | O_DIRECTORY);
 			if (IS_ERR(file)) {
 				pr_err("Failed to open directory: %s, err: %ld\n", pos->dirpath, PTR_ERR(file));
@@ -223,17 +240,22 @@ static noinline void search_manager(const char *path, int depth, struct list_hea
 			if (!candidate_path[0])
 				goto skip_iterate;
 
-			// As soon as we get the manager apk path, we can stop
-			stop = 1;
-
 			bool is_manager = is_manager_apk(candidate_path);
+			if (any_pkg && !is_manager) {
+				candidate_path[0] = 0;
+				goto skip_iterate;
+			}
 			pr_info("Found manager base.apk at path: %s, is_manager: %d\n", candidate_path, is_manager);
+
+			// As soon as we verify a candidate (or reject the known package), stop
+			stop = 1;
 
 			// Only crown if signature verification pass
 			if (unlikely(!is_manager))
 				goto skip_iterate;
 
-			crown_manager(candidate_path, uid_data);
+			strscpy(cached_manager_apk_path, candidate_path, DATA_PATH_LEN);
+			crown_manager(pos->dirpath, uid_data, any_pkg);
 
 		skip_iterate:
 			list_del(&pos->list);
@@ -337,6 +359,7 @@ static void throne_tracker_fn(bool prune_only)
 	// first, check if manager_uid exist!
 	uid_t manager_package_uid = KSU_INVALID_APPID;
 	bool need_rescan = false;
+	bool scan_all = false;
 	list_for_each_entry (np, &uid_list, list) {
 		if (test_extra_pkgs(np->package) || strcmp(np->package, KSU_PACKAGE_NAME) == 0) {
 			manager_package_uid = np->uid;
@@ -345,14 +368,18 @@ static void throne_tracker_fn(bool prune_only)
 	}
 
 	if (manager_package_uid == KSU_INVALID_APPID) {
-		cached_manager_apk_path[0] = 0;
 		if (ksu_is_manager_appid_valid() && is_appid_installed(ksu_get_manager_appid(), &uid_list))
 			goto prune;
+		cached_manager_apk_path[0] = 0;
 		if (ksu_is_manager_appid_valid()) {
 			pr_info("manager is uninstalled, invalidate it!\n");
 			ksu_invalidate_manager_uid();
 			goto prune;
 		}
+		// No known package name installed; fall back to signature scan
+		// across /data/app so spoofed manager APKs can be crowned.
+		need_rescan = true;
+		scan_all = true;
 	} else {
 		if (!ksu_is_manager_appid_valid()) {
 			need_rescan = true;
@@ -385,8 +412,8 @@ static void throne_tracker_fn(bool prune_only)
 				pr_err("stat cached manager path failed: %d (path=%s)\n", ret, cached_manager_apk_path);
 			}
 		}
-		pr_info("Searching manager " KSU_PACKAGE_NAME "...\n");
-		search_manager("/data/app", 2, &uid_list);
+		pr_info("Searching manager %s...\n", scan_all ? "(signature scan)" : KSU_PACKAGE_NAME);
+		search_manager("/data/app", 2, &uid_list, scan_all);
 		pr_info("Search manager finished\n");
 	}
 
