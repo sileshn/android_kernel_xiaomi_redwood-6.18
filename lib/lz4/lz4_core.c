@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause
 /*
- * LZ4 v1.11.1 (https://github.com/lz4/lz4, upstream/ is unmodified), built
+ * LZ4 v1.12.0 (https://github.com/lz4/lz4, upstream/ is unmodified), built
  * for the kernel. Its fast decode loop decodes zram-sized pages about 12%
  * faster than the 1.8.3 code it replaces on the Cortex-A78 big cores and 4%
  * on the A55 little ones; encoding speed and ratio are the same.
@@ -33,4 +33,4 @@ EXPORT_SYMBOL(LZ4_decompress_safe_usingDict);
 EXPORT_SYMBOL(LZ4_decompress_fast_usingDict);
 
 MODULE_LICENSE("Dual BSD/GPL");
-MODULE_DESCRIPTION("LZ4 v1.11.1");
+MODULE_DESCRIPTION("LZ4 v1.12.0");

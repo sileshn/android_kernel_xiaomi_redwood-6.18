@@ -3,7 +3,7 @@
  * Renames every global symbol of the upstream LZ4 sources to lz4u_*, so
  * they can sit beside the kernel API of the same names in <linux/lz4.h>,
  * which lz4_compress.c, lz4hc_compress.c and lz4_decompress.c implement on
- * top of them. Generated from the defined globals of upstream/lz4.c (v1.11.1); regenerate when updating upstream/.
+ * top of them. Generated from the defined globals of upstream/lz4.c (v1.12.0); regenerate when updating upstream/.
  */
 #ifndef __LZ4U_RENAME_H__
 #define __LZ4U_RENAME_H__
@@ -24,11 +24,15 @@
 #define LZ4_compress_limitedOutput_continue lz4u_compress_limitedOutput_continue
 #define LZ4_compress_limitedOutput_withState lz4u_compress_limitedOutput_withState
 #define LZ4_compress_withState lz4u_compress_withState
+#define LZ4_create lz4u_create
+#define LZ4_createStream lz4u_createStream
+#define LZ4_createStreamDecode lz4u_createStreamDecode
 #define LZ4_decoderRingBufferSize lz4u_decoderRingBufferSize
 #define LZ4_decompress_fast lz4u_decompress_fast
 #define LZ4_decompress_fast_continue lz4u_decompress_fast_continue
 #define LZ4_decompress_fast_usingDict lz4u_decompress_fast_usingDict
 #define LZ4_decompress_fast_withPrefix64k lz4u_decompress_fast_withPrefix64k
+#define LZ4_decompress_incomplete lz4u_decompress_incomplete
 #define LZ4_decompress_safe lz4u_decompress_safe
 #define LZ4_decompress_safe_continue lz4u_decompress_safe_continue
 #define LZ4_decompress_safe_forceExtDict lz4u_decompress_safe_forceExtDict
@@ -37,6 +41,8 @@
 #define LZ4_decompress_safe_partial_usingDict lz4u_decompress_safe_partial_usingDict
 #define LZ4_decompress_safe_usingDict lz4u_decompress_safe_usingDict
 #define LZ4_decompress_safe_withPrefix64k lz4u_decompress_safe_withPrefix64k
+#define LZ4_freeStream lz4u_freeStream
+#define LZ4_freeStreamDecode lz4u_freeStreamDecode
 #define LZ4_initStream lz4u_initStream
 #define LZ4_loadDict lz4u_loadDict
 #define LZ4_loadDictSlow lz4u_loadDictSlow
