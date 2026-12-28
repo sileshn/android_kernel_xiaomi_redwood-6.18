@@ -81,6 +81,122 @@ static noinline u32 ksym_get_latest_granting_inc(void)
 #define get_latest_granting_inc ksym_get_latest_granting_inc
 #endif
 
+struct dup_policydb_args {
+	struct policydb *snapshot;
+	struct policy_file fp;
+};
+
+static int write_policydb_fn(void *data)
+{
+	struct dup_policydb_args *args = data;
+
+	memcpy(args->snapshot, get_policydb(), sizeof(*args->snapshot));
+	return policydb_write(get_policydb(), &args->fp);
+}
+
+// returns two policydbs: [0] a private copy to edit, [1] a snapshot of the live one
+static struct policydb *dup_policydb(void)
+{
+#ifndef CONFIG_IS_HW_HISI
+	struct policydb *dbs;
+	struct dup_policydb_args args;
+	size_t len;
+	void *data;
+
+	// put_entry has no bounds check on most of these kernels and ->len misses
+	// the types we add, so be generous
+	len = 2 * get_policydb()->len + (1 << 20);
+
+	dbs = kzalloc(2 * sizeof(*dbs), GFP_KERNEL);
+	data = vmalloc(len);
+	if (!dbs || !data)
+		goto out_free;
+
+	args.snapshot = &dbs[1];
+	args.fp.data = data;
+	args.fp.len = len;
+	if (stop_machine(write_policydb_fn, (void *)&args, nullptr))
+		goto out_free;
+	len -= args.fp.len;
+
+	// policydb_write drops these config bits, see ksu_dup_sepolicy
+#ifdef POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE
+	if (dbs[1].android_netlink_route)
+		((u32 *)data)[5] |= cpu_to_le32(POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE);
+#endif
+#ifdef POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH
+	if (dbs[1].android_netlink_getneigh)
+		((u32 *)data)[5] |= cpu_to_le32(POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH);
+#endif
+
+	args.fp.data = data;
+	args.fp.len = len;
+	if (policydb_read(&dbs[0], &args.fp))
+		goto out_free;
+	dbs[0].len = len;
+
+	vfree(data);
+	return dbs;
+
+out_free:
+	vfree(data);
+	kfree(dbs);
+#endif
+	pr_info("sepolicy: cannot dup policydb, editing in place\n");
+	return nullptr;
+}
+
+static int swap_policydb_fn(void *data)
+{
+	struct policydb *live = get_policydb();
+	struct policydb *dbs = data;
+
+	// policy got reloaded meanwhile
+	if (memcmp(live, &dbs[1], sizeof(*live)))
+		return -EAGAIN;
+
+	memcpy(live, &dbs[0], sizeof(*live));
+	return 0;
+}
+
+// policydb readers hold a rwlock, none of them can be inside when stop_machine runs this
+static int swap_policydb(struct policydb *dbs)
+{
+	int ret = stop_machine(swap_policydb_fn, (void *)dbs, nullptr);
+
+	policydb_destroy(ret ? &dbs[0] : &dbs[1]);
+	kfree(dbs);
+	return ret;
+}
+
+struct edit_in_place_args {
+	int (*fn)(void *);
+	void *arg;
+};
+
+static int edit_in_place_fn(void *data)
+{
+	struct edit_in_place_args *args = data;
+	unsigned int memalloc = current->flags & PF_MEMALLOC;
+	int ret;
+
+	// fn allocates with GFP_KERNEL, do not let it sleep in direct reclaim here
+	current->flags |= PF_MEMALLOC;
+	ret = args->fn(args->arg);
+	if (!memalloc)
+		current->flags &= ~PF_MEMALLOC;
+
+	return ret;
+}
+
+// fallback for when the policydb can not be duplicated or got reloaded
+static int edit_in_place(int (*fn)(void *), void *arg)
+{
+	struct edit_in_place_args args = { .fn = fn, .arg = arg };
+
+	return stop_machine(edit_in_place_fn, (void *)&args, nullptr);
+}
+
 #endif // < 5.10
 
 static int apply_kernelsu_rules_fn(void *ptr)
@@ -200,10 +316,23 @@ void apply_kernelsu_rules()
 out_unlock:
 	mutex_unlock(&selinux_state.policy_mutex);
 #else
-
 	mutex_lock_guard(&selinux_rules_mutex);
-	db = get_policydb();
-	pause_machine(apply_kernelsu_rules_fn, (void *)db);
+	db = dup_policydb();
+
+	/**
+	 * TODO:
+	 * it was actually planned to try doing sepolicy duplicate even 
+	 * before upstream did it, however, this is so shady as we cannot:
+	 * 1. deduce new size
+	 * 2. a small race window on policydb_read -> edit -> policydb_write
+	 * see:
+	 * https://github.com/tiann/KernelSU/commit/2bf6d88e922038
+	 * https://github.com/tiann/KernelSU/commit/88dc6ef010da76
+	 */
+	if (db)
+		apply_kernelsu_rules_fn((void *)db);
+	if (!db || swap_policydb(db))
+		edit_in_place(apply_kernelsu_rules_fn, (void *)get_policydb());
 
 	smp_mb();
 	reset_avc_cache(get_latest_granting_inc());
@@ -583,6 +712,7 @@ out_free:
 #else
 
 struct handle_sepolicy_args {
+	struct policydb *ctx_db;
 	void *ctx_success_cmd_count;
 	void *ctx_payload;
 	u64 ctx_data_len;
@@ -595,8 +725,8 @@ static int handle_sepolicy_fn(void *data)
 	u32 cmd_index = 0;
 	int success_cmd_count = 0;
 
-	struct policydb *db = get_policydb();
 	struct handle_sepolicy_args *ctx = data;
+	struct policydb *db = ctx->ctx_db;
 	u8 *payload = (u8 *)ctx->ctx_payload;
 	u64 data_len = ctx->ctx_data_len;
 
@@ -640,6 +770,7 @@ static int handle_sepolicy_fn(void *data)
 
 		cmd_index++;
 	}
+	ret = 0;
 
 out:
 	*(int *)(ctx->ctx_success_cmd_count) = success_cmd_count;
@@ -673,7 +804,14 @@ int handle_sepolicy(void __user *user_data, u64 data_len)
 	ctx.ctx_payload = (void *)payload;
 	ctx.ctx_data_len = (u64)data_len;
 
-	int ret = pause_machine(handle_sepolicy_fn, (void *)&ctx);
+	int ret = 0;
+	ctx.ctx_db = dup_policydb();
+	if (ctx.ctx_db)
+		ret = handle_sepolicy_fn((void *)&ctx);
+	if (!ctx.ctx_db || swap_policydb(ctx.ctx_db)) {
+		ctx.ctx_db = get_policydb();
+		ret = edit_in_place(handle_sepolicy_fn, (void *)&ctx);
+	}
 	if (ret)
 		return ret;
 

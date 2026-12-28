@@ -875,8 +875,6 @@ static int do_lookup_symbols(void __user *arg) { return -ENOSYS; }
 char hook_type[] = "Branch Link x/3";
 #elif defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE)
 const char *hook_type = "Syscall Table Tamper";
-#elif defined(CONFIG_KSU_KPROBES_KSUD)
-const char *hook_type = "Hybrid";
 #else
 const char *hook_type = "Manual";
 #endif

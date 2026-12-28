@@ -481,6 +481,14 @@ static __always_inline struct file *anon_inode_getfile_unqual(const char *name,
 	return anon_inode_getfile(name, fops, priv, flags);
 }
 #define anon_inode_getfile	anon_inode_getfile_unqual
+
+static __always_inline int anon_inode_getfd_unqual(const char *name,
+				void *fops, void *priv, int flags)
+{
+	// unquals fops
+	return anon_inode_getfd(name, fops, priv, flags);
+}
+#define anon_inode_getfd	anon_inode_getfd_unqual
 #endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)
@@ -590,10 +598,10 @@ __weak void kick_all_cpus_sync(void)
 __weak unsigned long vm_mmap(struct file *file, unsigned long addr, unsigned long len,
 			unsigned long prot, unsigned long flags, unsigned long offset)
 {
-	// The caller must hold mmap_write_lock(current->mm).
-	mmap_write_lock(current->mm);
+	// The caller must hold down_write(&current->mm->mmap_sem).
+	down_write(&current->mm->mmap_sem);
 	unsigned long ret = do_mmap_pgoff(file, addr, len, prot, flags, offset >> PAGE_SHIFT);
-	mmap_write_unlock(current->mm);
+	up_write(&current->mm->mmap_sem);
 	return ret;
 }
 __weak int vm_munmap(unsigned long start, size_t len)

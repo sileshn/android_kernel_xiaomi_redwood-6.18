@@ -102,6 +102,8 @@ static int write_insns_in_same_page(void *data)
 		void **addrs;
 		u32 *insns;
 		int cnt;
+		int entered;
+		int done;
 	};
 
 	struct insn_write *args = data;
@@ -110,9 +112,15 @@ static int write_insns_in_same_page(void *data)
 	u32 *insns = args->insns;
 	int cnt = args->cnt;
 
+	// first cpu in patches, the others wait for it and resync
+	if (__atomic_fetch_add(&args->entered, 1, __ATOMIC_RELAXED)) {
+		while (!__atomic_load_n(&args->done, __ATOMIC_ACQUIRE))
+			cpu_relax();
+		isb();
+		return 0;
+	}
+
 	int ret = -EFAULT;
-	preempt_disable();
-	local_irq_disable();
 	for (int i = 0; i < cnt; i++) {
 		ret = -EFAULT;
 		uintptr_t offset = (uintptr_t)addrs[i] & ~PAGE_MASK;
@@ -122,20 +130,12 @@ static int write_insns_in_same_page(void *data)
 
 		ret = 0;
 	}
-	local_irq_enable();
-	preempt_enable();
-	if (ret)
-		return -EFAULT;
 
 	for (int i = 0; i < cnt; i++)
 		__clear_cache_range(addrs[i], 4);
 
-	return 0;
-}
-
-static void flush_caches(void *p)
-{
-	__clear_cache_range(p, PAGE_SIZE);
+	__atomic_store_n(&args->done, 1, __ATOMIC_RELEASE);
+	return ret;
 }
 
 static int arm64_insn_patch_text(void *addrs[], u32 insns[], int cnt)
@@ -166,6 +166,8 @@ static int arm64_insn_patch_text(void *addrs[], u32 insns[], int cnt)
 		void **addrs;
 		u32 *insns;
 		int cnt;
+		int entered;
+		int done;
 	};
 
 	struct insn_write args = {
@@ -175,7 +177,7 @@ static int arm64_insn_patch_text(void *addrs[], u32 insns[], int cnt)
 		.cnt = cnt
 	};
 
-	ret = pause_machine(write_insns_in_same_page, &args, flush_caches, (void *)page);
+	ret = stop_machine(write_insns_in_same_page, &args, cpu_online_mask);
 	kick_all_cpus_sync();
 	return ret;
 }
