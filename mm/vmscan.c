@@ -4956,6 +4956,7 @@ static int evict_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
 	int type;
 	int scanned;
 	int reclaimed;
+	unsigned long nr_isolated = 0;
 	LIST_HEAD(list);
 	LIST_HEAD(clean);
 	struct folio *folio;
@@ -4971,6 +4972,12 @@ static int evict_folios(unsigned long nr_to_scan, struct lruvec *lruvec,
 	spin_lock_irq(&lruvec->lru_lock);
 
 	scanned = isolate_folios(nr_to_scan, lruvec, sc, swappiness, &type, &list);
+
+	list_for_each_entry(folio, &list, lru)
+		nr_isolated += folio_nr_pages(folio);
+	if (nr_isolated)
+		__mod_node_page_state(pgdat, NR_ISOLATED_ANON + type,
+				      nr_isolated);
 
 	scanned += try_to_inc_min_seq(lruvec, swappiness);
 
@@ -5040,6 +5047,9 @@ retry:
 		skip_retry = true;
 		goto retry;
 	}
+
+	if (nr_isolated)
+		mod_node_page_state(pgdat, NR_ISOLATED_ANON + type, -nr_isolated);
 
 	return scanned;
 }
