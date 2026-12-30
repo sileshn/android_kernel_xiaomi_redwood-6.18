@@ -4334,7 +4334,7 @@ static int __qseecom_update_cmd_buf_64(void *msg, bool cleanup,
 	struct qseecom_send_modfd_listener_resp *lstnr_resp = NULL;
 	struct qseecom_registered_listener_list *this_lstnr = NULL;
 	uint32_t offset;
-	struct sg_table *sg_ptr;
+	struct sg_table *sg_ptr = NULL;
 	int ion_fd = -1;
 	struct dma_buf *dmabuf = NULL;
 	struct dma_buf_attachment *attach = NULL;
@@ -4564,8 +4564,10 @@ static int __qseecom_send_modfd_cmd(struct qseecom_dev_handle *data,
 		if (ret)
 			goto out;
 		ret = __qseecom_send_cmd(data, &send_cmd_req, true);
-		if (ret)
+		if (ret) {
+			__qseecom_update_cmd_buf(&req, true, data);
 			goto out;
+		}
 		ret = __qseecom_update_cmd_buf(&req, true, data);
 		if (ret)
 			goto out;
@@ -4574,8 +4576,10 @@ static int __qseecom_send_modfd_cmd(struct qseecom_dev_handle *data,
 		if (ret)
 			goto out;
 		ret = __qseecom_send_cmd(data, &send_cmd_req, true);
-		if (ret)
+		if (ret) {
+			__qseecom_update_cmd_buf_64(&req, true, data);
 			goto out;
+		}
 		ret = __qseecom_update_cmd_buf_64(&req, true, data);
 		if (ret)
 			goto out;
@@ -7628,6 +7632,16 @@ clean:
 	}
 	return ret;
 err:
+	for (i = 0; i < MAX_ION_FD; i++) {
+		if (data->client.sec_buf_fd[i].is_sec_buf_fd &&
+				data->client.sec_buf_fd[i].vbase)
+			dma_free_coherent(qseecom.dev,
+				data->client.sec_buf_fd[i].size,
+				data->client.sec_buf_fd[i].vbase,
+				data->client.sec_buf_fd[i].pbase);
+		memset(&data->client.sec_buf_fd[i], 0,
+			sizeof(struct qseecom_sec_buf_fd_info));
+	}
 	if (!IS_ERR_OR_NULL(sg_ptr)) {
 		qseecom_dmabuf_unmap(sg_ptr, attach, dmabuf);
 		MAKE_NULL(sg_ptr, attach, dmabuf);

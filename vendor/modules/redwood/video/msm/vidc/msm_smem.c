@@ -449,7 +449,8 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 	if ((dma_addr_t)mem->device_addr != iova) {
 		s_vpr_e(sid, "iova(%pa) truncated to %#x",
 			&iova, mem->device_addr);
-		goto fail_device_address;
+		rc = -EINVAL;
+		goto fail_put_device_address;
 	}
 
 	if (map_kernel) {
@@ -474,8 +475,13 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 fail_map:
 	if (map_kernel)
 		dma_buf_end_cpu_access(dbuf, DMA_BIDIRECTIONAL);
+fail_put_device_address:
+	msm_dma_put_device_address(mem->flags, &mem->mapping_info,
+		mem->buffer_type, sid);
+	mem->device_addr = 0x0;
 fail_device_address:
 	dma_buf_put(dbuf);
+	mem->dma_buf = NULL;
 fail_shared_mem_alloc:
 	return rc;
 }
