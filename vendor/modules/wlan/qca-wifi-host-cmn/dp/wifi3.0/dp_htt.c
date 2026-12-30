@@ -2271,18 +2271,20 @@ static void dp_vdev_txrx_hw_stats_handler(struct htt_soc *soc,
  * time_allow_print() - time allow print
  * @htt_ring_tt:	ringi_id array of timestamps
  * @ring_id:		ring_id (index)
+ * @max_ring_id:	number of valid entries in @htt_ring_tt
  *
  * Return: 1 for successfully saving timestamp in array
  *	and 0 for timestamp falling within 2 seconds after last one
  */
-static bool time_allow_print(unsigned long *htt_ring_tt, u_int8_t ring_id)
+static bool time_allow_print(unsigned long *htt_ring_tt, u_int8_t ring_id,
+			     u_int8_t max_ring_id)
 {
 	unsigned long tstamp;
 	unsigned long delta;
 
 	tstamp = qdf_get_system_timestamp();
 
-	if (!htt_ring_tt)
+	if (!htt_ring_tt || ring_id >= max_ring_id)
 		return 0; //unable to print backpressure messages
 
 	if (htt_ring_tt[ring_id] == -1) {
@@ -2678,13 +2680,15 @@ static void dp_htt_bkp_event_alert(u_int32_t *msg_word, struct htt_soc *soc)
 
 	switch (ring_type) {
 	case HTT_SW_RING_TYPE_UMAC:
-		if (!time_allow_print(radio_tt->umac_ttt, ring_id))
+		if (!time_allow_print(radio_tt->umac_ttt, ring_id,
+				      HTT_SW_UMAC_RING_IDX_MAX))
 			return;
 		dp_htt_alert_print(msg_type, pdev, ring_id, hp_idx, tp_idx,
 				   bkp_time, "HTT_SW_RING_TYPE_UMAC");
 	break;
 	case HTT_SW_RING_TYPE_LMAC:
-		if (!time_allow_print(radio_tt->lmac_ttt, ring_id))
+		if (!time_allow_print(radio_tt->lmac_ttt, ring_id,
+				      HTT_SW_UMAC_RING_IDX_MAX))
 			return;
 		dp_htt_alert_print(msg_type, pdev, ring_id, hp_idx, tp_idx,
 				   bkp_time, "HTT_SW_RING_TYPE_LMAC");
