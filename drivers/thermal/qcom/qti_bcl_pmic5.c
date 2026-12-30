@@ -1543,3 +1543,4 @@ static struct platform_driver bcl_driver = {
 
 module_platform_driver(bcl_driver);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QTI PMIC5 Battery Current Limit (BCL) driver");

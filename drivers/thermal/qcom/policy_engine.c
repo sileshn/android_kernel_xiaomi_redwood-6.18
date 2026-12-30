@@ -214,3 +214,4 @@ static struct platform_driver pe_sens_device_driver = {
 
 module_platform_driver(pe_sens_device_driver);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QTI Thermal Policy Engine driver");

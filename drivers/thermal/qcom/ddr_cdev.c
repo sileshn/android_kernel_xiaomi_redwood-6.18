@@ -223,3 +223,4 @@ static struct platform_driver ddr_cdev_driver = {
 };
 module_platform_driver(ddr_cdev_driver);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QTI DDR Cooling Device driver");

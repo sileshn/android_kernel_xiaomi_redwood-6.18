@@ -585,3 +585,4 @@ void msm_adreno_tz_exit(void)
 module_exit(msm_adreno_tz_exit);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("MSM Adreno TrustZone devfreq governor");

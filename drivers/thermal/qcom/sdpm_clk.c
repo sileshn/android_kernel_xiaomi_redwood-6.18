@@ -260,3 +260,4 @@ static struct platform_driver sdpm_clk_device_driver = {
 
 module_platform_driver(sdpm_clk_device_driver);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QTI SDPM Clock cooling device driver");

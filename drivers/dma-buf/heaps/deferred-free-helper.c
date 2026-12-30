@@ -144,3 +144,4 @@ static int deferred_freelist_init(void)
 }
 module_init(deferred_freelist_init);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("DMA-BUF Heap Deferred Free helper");

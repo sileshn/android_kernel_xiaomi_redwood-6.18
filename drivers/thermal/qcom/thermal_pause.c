@@ -465,3 +465,4 @@ static struct platform_driver thermal_pause_driver = {
 
 module_platform_driver(thermal_pause_driver);
 MODULE_LICENSE("GPL v2");
+MODULE_DESCRIPTION("QTI Thermal CPU Pause cooling device driver");

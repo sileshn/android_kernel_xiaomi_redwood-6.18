@@ -3966,5 +3966,6 @@ module_init(spi_dev_init);
 module_exit(spi_dev_exit);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM GENI SPI controller driver");
 MODULE_ALIAS("platform:spi_geni");
 

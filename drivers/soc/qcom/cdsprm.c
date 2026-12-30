@@ -2333,3 +2333,4 @@ module_init(cdsprm_init);
 module_exit(cdsprm_exit);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM CDSP Resource Manager driver");

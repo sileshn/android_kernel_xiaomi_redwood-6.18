@@ -803,4 +803,5 @@ static struct i2c_driver i2c_pmic_driver = {
 module_i2c_driver(i2c_pmic_driver);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM I2C PMIC MFD driver");
 MODULE_ALIAS("i2c:i2c_pmic");

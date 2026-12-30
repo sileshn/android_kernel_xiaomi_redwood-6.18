@@ -1964,3 +1964,4 @@ static struct platform_driver adspsleepmon = {
 module_platform_driver(adspsleepmon);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM ADSP Sleep Monitor driver");

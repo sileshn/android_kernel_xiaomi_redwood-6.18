@@ -406,3 +406,4 @@ module_init(iommu_debug_init);
 module_exit(iommu_debug_exit);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM IOMMU Debug driver");

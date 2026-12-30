@@ -830,3 +830,4 @@ arch_initcall_sync(qcom_iommu_util_init);
 #endif
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM IOMMU Utility driver");

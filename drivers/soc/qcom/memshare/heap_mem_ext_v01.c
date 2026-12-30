@@ -350,3 +350,4 @@ struct qmi_elem_info mem_query_size_resp_msg_data_v01_ei[] = {
 EXPORT_SYMBOL_GPL(mem_query_size_resp_msg_data_v01_ei);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM Heap Memory Extension QMI v01 definitions");

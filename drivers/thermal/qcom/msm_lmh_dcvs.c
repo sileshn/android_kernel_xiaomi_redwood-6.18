@@ -429,3 +429,4 @@ static struct platform_driver limits_dcvs_driver = {
 };
 builtin_platform_driver(limits_dcvs_driver);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM Limits Management Hardware (LMH) DCVS driver");

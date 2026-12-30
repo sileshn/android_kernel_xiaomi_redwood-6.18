@@ -756,3 +756,4 @@ static void __exit qcom_secure_buffer_exit(void)
 module_exit(qcom_secure_buffer_exit);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM Secure Buffer helper driver");

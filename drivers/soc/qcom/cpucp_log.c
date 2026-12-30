@@ -709,3 +709,4 @@ static struct platform_driver cpucp_log_driver = {
 builtin_platform_driver(cpucp_log_driver);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM CPUCP Log driver");

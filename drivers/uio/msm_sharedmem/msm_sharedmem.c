@@ -304,3 +304,4 @@ module_init(msm_sharedmem_init);
 module_exit(msm_sharedmem_exit);
 
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("MSM Shared Memory UIO driver");

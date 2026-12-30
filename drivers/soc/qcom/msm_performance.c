@@ -1280,4 +1280,5 @@ static int __init msm_performance_init(void)
 	return 0;
 }
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("QCOM Performance Events driver");
 late_initcall(msm_performance_init);
