@@ -1003,6 +1003,15 @@ static void hw_failure_emergency_action_func(struct work_struct *work)
 static DECLARE_DELAYED_WORK(hw_failure_emergency_action_work,
 			    hw_failure_emergency_action_func);
 
+/* Android has no poweroff command to run, so write out all files here */
+static void hw_protection_sync_func(struct work_struct *work)
+{
+	ksys_sync();
+	pr_emerg("Hardware protection: files are written\n");
+}
+
+static DECLARE_WORK(hw_protection_sync_work, hw_protection_sync_func);
+
 /**
  * hw_failure_emergency_schedule - Schedule an emergency system shutdown or reboot
  *
@@ -1060,6 +1069,7 @@ void __hw_protection_trigger(const char *reason, int ms_until_forced,
 	 * orderly_poweroff failure
 	 */
 	hw_failure_emergency_schedule(action, ms_until_forced);
+	schedule_work(&hw_protection_sync_work);
 	if (action == HWPROT_ACT_REBOOT)
 		orderly_reboot();
 	else
