@@ -1,51 +1,20 @@
 # redwood devicetrees for Linux 6.18
 
-> Vendored at `vendor/devicetrees/` inside `android_kernel_xiaomi_redwood-6.18`
-> (originally synced from
-> [Suvkernel/redwood-6.18-devicetrees](https://github.com/Suvkernel/redwood-6.18-devicetrees)).
-> `dtbo.img` is built from `qcom/redwood-overlay.dtso` by
-> `device/xiaomi/redwood/kernel/dtbo.mk`.
-
-The devicetrees for the **Redmi Note 12 Pro 5G / POCO X5 Pro 5G** (`redwood`,
-SM7325 "yupik") on Linux 6.18. This repo also tracks the status of the 6.18 port.
+Vendored at `vendor/devicetrees/` inside `android_kernel_xiaomi_redwood-6.18`
+(upstream: [Suvkernel/redwood-6.18-devicetrees](https://github.com/Suvkernel/redwood-6.18-devicetrees)).
+Contains the devicetrees for the **Redmi Note 12 Pro 5G / POCO X5 Pro 5G**
+(`redwood`, SM7325 "yupik") on Linux 6.18:
 
 - `qcom/yupik.dts` builds the SoC base dtb (`yupik.dtb`).
-- `qcom/redwood-overlay.dtso` builds redwood's board overlay (`dtbo.img`).
+- `qcom/redwood-overlay.dtso` builds redwood's board overlay (`dtbo.img`),
+  compiled inline by `device/xiaomi/redwood/kernel/dtbo.mk`.
 
 The `redwood-*.dtsi` files describe the board hardware: audio, camera, touch,
 fingerprint, haptics, IR, NFC, Wi-Fi, Bluetooth, IPA, video, FastRPC, crypto,
 thermal and the two M20 panel variants (dynamic refresh at 120, 110, 100, 90 and
 60 Hz).
 
-## Repositories
-
-| Repository | Contents |
-|---|---|
-| [redwood-6.18-kernel](https://github.com/Suvkernel/redwood-6.18-kernel) | The kernel: ACK `android17-6.18` + `-lts` (6.18.39) with Qualcomm's lahaina/yupik platform |
-| [redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules) | Vendor and redwood modules, build and bring-up scripts |
-| **redwood-6.18-devicetrees** (this one) | dtb, dtbo and the status below |
-| [device_xiaomi_redwood-kernel-6.18](https://github.com/Suvkernel/device_xiaomi_redwood-kernel-6.18) | Ready-made Image, modules, dtb and dtbo for ROM builds |
-| [device_xiaomi_redwood](https://github.com/suvojeet-sengupta/device_xiaomi_redwood/tree/seventeen) | Android device tree, PixelOS 17 (`seventeen`, manifest in `seventeen-setup`) |
-| [device_xiaomi_redwood_clo](https://github.com/suvojeet-sengupta/device_xiaomi_redwood_clo/tree/6.18) | Android device tree, AOSPA (`6.18`, manifest in `6.18-setup`) |
-
-## Building
-
-The dtb and dtbo are preprocessed with Clang and compiled with the kernel's
-`dtc`, so build the kernel first. Then run:
-
-```sh
-export R=~/r618    # holds redwood-6.18-kernel (with vendor/{modules,devicetrees}), out/
-bash $R/redwood-6.18-kernel/vendor/modules/bringup/build-dt.sh
-python3 mkdtboimg.py create dtbo.img $R/out-dt/redwood-overlay.dtbo
-```
-
-The output is `$R/out-dt/yupik.dtb` and `redwood-overlay.dtbo`.
-`mkdtboimg.py` is AOSP's, from `system/libufdt/utils/src`.
-
 ## Status
-
-Last updated 2026-11-15, on 6.18.39 with PixelOS 17 as the daily system and
-KernelSU root.
 
 Legend: ✅ works · 🟡 partly working or not proven end to end · ⛔ broken or kept off · ⬜ not started
 
@@ -53,7 +22,7 @@ Legend: ✅ works · 🟡 partly working or not proven end to end · ⛔ broken 
 
 | Item | State | Notes |
 |---|---|---|
-| Boot | ✅ | GKI built-ins, 311 modules, all load |
+| Boot | ✅ | GKI built-ins and vendor modules load |
 | UFS storage | ✅ | Needs `IOMMU_IO_PGTABLE_FAST`. Without fastmap, apps read stale zeros (SIGILL in odex, dex2oat crashes) |
 | arm-smmu | ✅ | `pgsize_bitmap` set on the domain, reserved regions restored (453892b). The TLB is flushed on every unmap (`iommu.strict=1`) until the deferred path is fixed |
 | Rust | ✅ | ashmem (Rust-only on 6.18) and the Rust Binder (`binder.impl=rust`) |
@@ -62,7 +31,7 @@ Legend: ✅ works · 🟡 partly working or not proven end to end · ⛔ broken 
 | cpuidle | ✅ | TEO with the PSCI cluster domains |
 | `qcom_lpm` governor | ⛔ | Panics, so it isn't loaded. TEO replaces it |
 | Scheduler | ✅ | WALT removed: EAS, schedutil, fast PELT |
-| KernelSU | ✅ | The LKM loads (the GKI KMI is kept) |
+| KernelSU | ✅ | Built in with SUSFS and NoMount |
 | Watchdog | ⬜ | `qcom_wdt_core` and `qcom_soc_wdt` left out |
 | CoreSight | ⛔ | `coresight-funnel` resets the SoC, so it's kept out |
 | `tz_log` | ⛔ | Probing it resets the phone (same on 6.12), so it isn't bundled |
@@ -91,13 +60,6 @@ Legend: ✅ works · 🟡 partly working or not proven end to end · ⛔ broken 
 | Crypto, qseecom, smcinvoke | ✅ | Keymaster and Gatekeeper work |
 | NFC | 🟡 | `nxp-nci` loads. Untested: the test unit is an India model without an NFC chip |
 
-### Android
-
-| Item | State | Notes |
-|---|---|---|
-| PixelOS 17 | ✅ | Daily system, built from the prebuilt and `device_xiaomi_redwood` (`seventeen`) |
-| AOSPA | ✅ | Built from `device_xiaomi_redwood_clo` (`6.18`) |
-
 ## Bugs fixed along the way
 
 | Symptom | Cause | Fix |
@@ -124,15 +86,6 @@ Legend: ✅ works · 🟡 partly working or not proven end to end · ⛔ broken 
 2. Speaker VI feedback
 3. A proper arm-smmu deferred TLB invalidation, instead of a strict flush
 4. CoreSight, the watchdog and the `qcom_lpm` panic
-
-## Testing safely
-
-**Gatekeeper lives in the TEE, and both slots share it.** On an empty /data,
-gatekeeperd finds no `/data/misc/gatekeeper/.coldboot` and wipes every
-enrolled user once setup completes or a credential is set. The other slot
-then rejects the right PIN. Every test boot with a non-daily /data must
-create `.coldboot` or set `ro.gsid.image_running=1`, and must not finish
-setup or set a lock.
 
 The 6.12 notes this port started from are in [README-6.12.md](README-6.12.md)
 and [STATUS.md](STATUS.md).

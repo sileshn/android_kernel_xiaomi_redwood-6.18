@@ -1,20 +1,11 @@
 # redwood 6.18 modules
 
-> Vendored at `vendor/modules/` inside `android_kernel_xiaomi_redwood-6.18`
-> (originally synced from
-> [Suvkernel/redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules)).
-> Built by `device/xiaomi/redwood/kernel/modules-6.18/Makefile` using the
-> scripts in `bringup/`.
-
-The vendor and out-of-tree kernel modules for the **Redmi Note 12 Pro 5G /
-POCO X5 Pro 5G** (`redwood`, SM7325) on Linux 6.18. It covers the Qualcomm
-techpack drivers (display, GPU, audio, camera, Wi-Fi, mobile data,
-TrustZone) and redwood's own board drivers, ported to build against
-[redwood-6.18-kernel](https://github.com/Suvkernel/redwood-6.18-kernel).
-
-Together with the in-tree modules, this makes up the 311 modules the
-[prebuilt](https://github.com/Suvkernel/device_xiaomi_redwood-kernel-6.18)
-ships: 238 in-tree and 73 from here.
+Vendored at `vendor/modules/` inside `android_kernel_xiaomi_redwood-6.18`
+(upstream: [Suvkernel/redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules)).
+Contains the Qualcomm techpack drivers and `redwood` board drivers for the
+**Redmi Note 12 Pro 5G / POCO X5 Pro 5G** (`redwood`, SM7325) on Linux 6.18,
+built inline by `device/xiaomi/redwood/kernel/modules-6.18/Makefile` using the
+scripts in `bringup/`.
 
 ## Layout
 
@@ -57,52 +48,16 @@ Each commit says what changed and why.
 
 [redwood/README.md](redwood/README.md) explains each one in detail.
 
-## Building
+## Build notes
 
-The scripts in `bringup/` build everything against a configured and built
-kernel tree. By default they expect this layout under `R` (`~/r618`):
+These modules are built inline by `device/xiaomi/redwood/kernel/modules-6.18/Makefile`,
+which invokes `bringup/build-{vendor,data,wlan,misc,redwood}618.sh` against the
+configured kernel build.
 
-```
-$R/redwood-6.18-kernel   kernel source
-$R/out                   kernel build (O=), after "Image modules"
-$R/redwood-6.18-modules  this repository
-$R/vb                    work directory for the module builds
-```
-
-Set `R` for another location, and `CLANG` for the Clang `bin` directory
-(default `~/tc/clang-r596125/bin`):
-
-```sh
-export R=~/r618 PAHOLE=<pahole>
-B=$R/redwood-6.18-modules/bringup
-bash $B/build-vendor618.sh    # mm-drivers, display, GPU, securemsm, audio
-bash $B/build-data618.sh      # rmnet_mem, IPA, rmnet
-bash $B/build-wlan618.sh      # WCN6750 platform drivers, qcacld-3.0
-bash $B/build-misc618.sh      # NFC, camera
-bash $B/build-redwood618.sh   # redwood drivers
-```
-
-Each tree builds in its own copy under `$R/vb`, with its log next to it.
-Each script prints a return code and error count per tree. The `.ko` files
-end up in `$R/vb/<tree>`. Strip them with `llvm-strip --strip-debug` before
-they go into a ramdisk.
-
-Notes:
 - **Vermagic is strict.** Rebuild every module whenever the kernel version changes.
 - **Ignore `sync_fence` and `hw_fence` failures.** They're part of `mm-drivers` but not used on yupik, so they're expected to fail.
 - **datarmnet needs `CONFIG_IPA3`.** Without it, it links against the IPA stubs and every `rmnet_data` link fails with -ENOMEM. The script sets it.
 - **Out-of-tree trees don't pass `out/Module.symvers` in `KBUILD_EXTRA_SYMBOLS`.** modpost already reads it through `O=`.
-
-## Bring-up tools
-
-`bringup/` also holds the tools used to bring 6.18 up on redwood:
-- A minimal init with a USB serial shell (`shell618.c`, `rsh618.py`)
-- A first-stage module loader (`modload618.c`)
-- Packing scripts:
-  - `pack-bringup618.sh`: bring-up images
-  - `pack-aospa618.sh`: AOSPA RAM boots
-  - `pack-daily618.sh`: a boot image for a slot's own system
-- Source converters: `ddk2kbuild.py`, `audiokbuild.py` and `lvc618.py` turn Qualcomm's Bazel/DDK lists and kernel version conditionals into plain Kbuild
 
 ## License
 
