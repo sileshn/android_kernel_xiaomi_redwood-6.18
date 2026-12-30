@@ -515,11 +515,23 @@ static int bt_configure_gpios(int on)
 	return rc;
 }
 
+static bool bt_powered;
+
 static int bluetooth_power(int on)
 {
 	int rc = 0;
 
 	pr_debug("%s: on: %d\n", __func__, on);
+
+	/*
+	 * The rfkill switch and the BT_CMD_PWR_CTRL ioctl keep separate state,
+	 * so either can ask for power-on while the other already has the chip
+	 * running. Toggling BT_EN then would reset the chip under its owner.
+	 */
+	if (on == 1 && bt_powered) {
+		pr_info("%s: BT chip already powered on\n", __func__);
+		return 0;
+	}
 
 	if (on == 1) {
 		rc = bt_power_vreg_set(BT_POWER_ENABLE);
@@ -551,8 +563,10 @@ static int bluetooth_power(int on)
 				goto gpio_fail;
 			}
 		}
+		bt_powered = true;
 	} else if (on == 0) {
 		// Power Off
+		bt_powered = false;
 		if (bt_power_pdata->bt_gpio_sys_rst)
 			bt_configure_gpios(on);
 gpio_fail:

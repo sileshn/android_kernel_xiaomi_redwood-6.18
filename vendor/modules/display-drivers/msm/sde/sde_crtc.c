@@ -547,7 +547,8 @@ void sde_crtc_get_mixer_resolution(struct drm_crtc *crtc, struct drm_crtc_state 
 	virt_conn_state = _sde_crtc_get_virt_conn_state(crtc, crtc_state);
 	virt_cstate = virt_conn_state ? to_sde_connector_state(virt_conn_state) : NULL;
 	sde_crtc_get_ai_scaler_io_res(crtc_state);
-	num_mixers = sde_crtc_get_num_mixers(cstate, sde_crtc);
+	/* num_mixers is 0 for a short time during ESD recovery */
+	num_mixers = max(sde_crtc_get_num_mixers(cstate, sde_crtc), 1);
 
 	/*
 	 * When cac loopback is enabled, DS block is enabled in the first pass.

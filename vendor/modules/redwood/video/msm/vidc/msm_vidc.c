@@ -1657,7 +1657,9 @@ void *msm_vidc_open(int core_id, int session_type)
 	if (msm_comm_check_for_inst_overload(core)) {
 		s_vpr_e(inst->sid,
 			"Instance count reached Max limit, rejecting session");
-		goto fail_init;
+		msm_comm_kill_session(inst);
+		kref_put(&inst->kref, close_helper);
+		return NULL;
 	}
 
 	msm_comm_scale_clocks_and_bus(inst, 1);
@@ -1666,14 +1668,6 @@ void *msm_vidc_open(int core_id, int session_type)
 		msm_vidc_debugfs_init_inst(inst, core->debugfs_root);
 
 	return inst;
-fail_init:
-	mutex_lock(&core->lock);
-	list_del(&inst->list);
-	mutex_unlock(&core->lock);
-
-	msm_vidc_fh_del(&inst->event_handler);
-	v4l2_fh_exit(&inst->event_handler);
-	vb2_queue_release(&inst->bufq[INPUT_PORT].vb2_bufq);
 fail_bufq_output:
 	vb2_queue_release(&inst->bufq[OUTPUT_PORT].vb2_bufq);
 fail_bufq_capture:
