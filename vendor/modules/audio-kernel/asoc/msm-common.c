@@ -209,7 +209,7 @@ static ssize_t snd_card_sysfs_store(struct kobject *kobj,
 {
 	sscanf(buf, "%d", &snd_card_pdata->card_status);
 	sysfs_notify(&snd_card_pdata->snd_card_kobj, NULL, "card_state");
-	return 0;
+	return count;
 }
 
 static const struct sysfs_ops snd_card_sysfs_ops = {
