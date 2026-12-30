@@ -15,6 +15,7 @@
 #include <linux/power_supply.h>
 #include <linux/slab.h>
 #include <linux/soc/qcom/qti_pmic_glink.h>
+#include <linux/usb/typec_altmode.h>
 
 #include "drivers/usb/typec/ucsi/ucsi.h"
 
@@ -630,6 +631,14 @@ static int ucsi_qti_read_message_in(struct ucsi *ucsi, void *val,
 	return ucsi_qti_read(udev, UCSI_MESSAGE_IN, val, val_len);
 }
 
+/* The core sets the mode only on a plug event, not for earphones present at boot */
+static void ucsi_qti_connector_status(struct ucsi_connector *con)
+{
+	if (UCSI_CONSTAT(con, CONNECTED) &&
+	    UCSI_CONSTAT(con, PARTNER_TYPE) == UCSI_CONSTAT_PARTNER_TYPE_AUDIO)
+		typec_set_mode(con->port, TYPEC_MODE_AUDIO);
+}
+
 static const struct ucsi_operations ucsi_qti_ops = {
 	.read_version = ucsi_qti_read_version,
 	.read_cci = ucsi_qti_read_cci,
@@ -637,6 +646,7 @@ static const struct ucsi_operations ucsi_qti_ops = {
 	.read_message_in = ucsi_qti_read_message_in,
 	.sync_control = ucsi_qti_sync_control,
 	.async_control = ucsi_qti_async_control,
+	.connector_status = ucsi_qti_connector_status,
 };
 
 static int ucsi_setup(struct ucsi_dev *udev)
