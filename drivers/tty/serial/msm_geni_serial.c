@@ -4885,7 +4885,8 @@ static void msm_geni_serial_shutdown(struct uart_port *uport)
 					     __func__);
 		}
 
-		if (!IS_ERR_OR_NULL(msm_port->serial_rsc.geni_gpio_shutdown)) {
+		if (!pm_runtime_active(uport->dev) &&
+		    !IS_ERR_OR_NULL(msm_port->serial_rsc.geni_gpio_shutdown)) {
 			ret = pinctrl_select_state(
 				msm_port->serial_rsc.geni_pinctrl,
 				msm_port->serial_rsc.geni_gpio_shutdown);
@@ -5118,6 +5119,15 @@ static int msm_geni_serial_startup(struct uart_port *uport)
 			ret = -EIO;
 			goto exit_startup;
 		}
+
+		/*
+		 * If runtime PM stayed active across a prior shutdown/reopen,
+		 * runtime_resume() will not run again; ensure UART pins are
+		 * muxed active before starting transfers.
+		 */
+		if (!IS_ERR_OR_NULL(msm_port->serial_rsc.geni_gpio_active))
+			pinctrl_select_state(msm_port->serial_rsc.geni_pinctrl,
+					     msm_port->serial_rsc.geni_gpio_active);
 	}
 
 	get_tx_fifo_size(msm_port);
@@ -6877,6 +6887,12 @@ static int msm_geni_serial_runtime_suspend(struct device *dev)
 	UART_LOG_DBG(port->ipc_log_pwr, dev, "%s: End %d\n", __func__, ret);
 	__pm_relax(port->geni_wake);
 exit_runtime_suspend:
+	/*
+	 * On transient -EBUSY, push out last_busy so rpm_suspend() reschedules
+	 * autosuspend instead of canceling it and leaving geni_wake held.
+	 */
+	if (ret == -EBUSY && pm_runtime_enabled(dev))
+		pm_runtime_mark_last_busy(dev);
 	return ret;
 }
 
