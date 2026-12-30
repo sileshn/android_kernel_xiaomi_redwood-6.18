@@ -1,0 +1,6 @@
+# Keep the Android build's file finder out of this tree when it's synced
+# into a ROM source tree (kernel/xiaomi/redwood-6.18-modules). The
+# Qualcomm Android.bp and Android.mk files here are for Qualcomm's own
+# build: Soong would parse them, and libipanat and the qti_*_kernel_headers
+# modules can clash with LineageOS's or miss their dependencies. Only the
+# device tree's kernel build reads this tree, through bringup/*.sh.

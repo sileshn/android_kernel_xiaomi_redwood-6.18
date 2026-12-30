@@ -14,13 +14,16 @@ platform from the 6.12 CLO kernel onto Android Common Kernel 6.18.
 | Toolchain | Android Clang 22.0.2 (r596125), Rust 1.88.0, bindgen 0.72.1 |
 | Runs | PixelOS 17 and AOSPA as a daily driver, and HyperOS 4 ports |
 
-## Repositories
+## Layout & Repositories
 
-| Repository | Contents |
+The vendor modules and devicetrees are vendored inside this repository under
+`vendor/` (originally split out upstream by Suvkernel):
+
+| Path / Repository | Contents |
 |---|---|
-| **redwood-6.18-kernel** (this one) | The kernel |
-| [redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules) | Vendor and out-of-tree modules: display, GPU, audio, camera, video, Wi-Fi, data, securemsm, redwood drivers, and their build scripts |
-| [redwood-6.18-devicetrees](https://github.com/Suvkernel/redwood-6.18-devicetrees) | The SoC and redwood devicetrees (dtb and dtbo), and the porting status |
+| **kernel** (this repo root) | ACK `android17-6.18` + `-lts` core kernel, `vendor/redwood.config`, `redwood/modules.{list,load}` |
+| [`vendor/modules/`](vendor/modules/README.md) | Vendor and out-of-tree modules (upstream: [Suvkernel/redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules)): display, GPU, audio, camera, video, Wi-Fi, data, securemsm, redwood drivers, and their build scripts |
+| [`vendor/devicetrees/`](vendor/devicetrees/README.md) | SoC and redwood devicetrees for dtb and dtbo, and porting status (upstream: [Suvkernel/redwood-6.18-devicetrees](https://github.com/Suvkernel/redwood-6.18-devicetrees)) |
 | [device_xiaomi_redwood-kernel-6.18](https://github.com/Suvkernel/device_xiaomi_redwood-kernel-6.18) | Ready-made Image, modules, dtb and dtbo for ROM builds |
 | [device_xiaomi_redwood](https://github.com/suvojeet-sengupta/device_xiaomi_redwood/tree/seventeen) | Android device tree, PixelOS 17 (`seventeen`) |
 | [device_xiaomi_redwood_clo](https://github.com/suvojeet-sengupta/device_xiaomi_redwood_clo/tree/6.18) | Android device tree, AOSPA (`6.18`) |
@@ -62,7 +65,8 @@ platform from the 6.12 CLO kernel onto Android Common Kernel 6.18.
 **HyperOS 4**
 - HyperOS needs Xiaomi-only modules that AOSP doesn't use: `mi_disp` (display
   features), `millet`, `metis` and `migt` (TurboSched) and `low_lat_mem`. They are
-  built from [redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules)
+  built from [`vendor/modules/`](vendor/modules/README.md) (upstream:
+  [redwood-6.18-modules](https://github.com/Suvkernel/redwood-6.18-modules))
   and shipped apart from the regular modules
 - The flashable zip checks the ROM and adds them only on HyperOS. AOSP ROMs get the
   same boot ramdisk as without them
@@ -77,9 +81,9 @@ platform from the 6.12 CLO kernel onto Android Common Kernel 6.18.
 ## Building
 
 This tree is built inline with the ROM by the redwood device tree
-(`REDWOOD_KERNEL=6.18`), together with redwood-6.18-modules and
-redwood-6.18-devicetrees. `redwood/modules.list` and `redwood/modules.load`
-are the modules it ships and loads.
+(`REDWOOD_KERNEL=6.18`), using the vendored `vendor/modules` and
+`vendor/devicetrees` directories inside this repo. `redwood/modules.list` and
+`redwood/modules.load` are the modules it ships and loads.
 
 ## Updating
 
@@ -94,7 +98,8 @@ modules won't boot.
 ## Status
 
 What works and what doesn't is tracked in
-[redwood-6.18-devicetrees](https://github.com/Suvkernel/redwood-6.18-devicetrees#status).
+[`vendor/devicetrees/README.md`](vendor/devicetrees/README.md#status)
+(upstream: [redwood-6.18-devicetrees](https://github.com/Suvkernel/redwood-6.18-devicetrees#status)).
 In short:
 - Working: display, GPU, touch, audio and calls, camera, video, Wi-Fi, Bluetooth, mobile data on both SIMs, sensors, fingerprint, charging, deep sleep
 - Kept off: CoreSight, the Qualcomm watchdog and `tz_log`
