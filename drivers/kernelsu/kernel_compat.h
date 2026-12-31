@@ -54,6 +54,7 @@ static void *kvmalloc_compat(size_t bytes, gfp_t flags)
 	return vmalloc(bytes);
 }
 #define kvmalloc kvmalloc_compat
+#define kvzalloc(size, flags)	({ kvmalloc_compat(size, flags | __GFP_ZERO); })
 
 static void *kvmalloc_array_compat(size_t n, size_t size, gfp_t flags)
 {
@@ -582,7 +583,8 @@ __weak void groups_sort(struct group_info *group_info) { } // no-op
 #endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 17, 0)
-#define ktime_get_ns() ({ ktime_to_ns(ktime_get()); })
+#define ktime_get_ns()		({ ktime_to_ns(ktime_get()); })
+#define ktime_get_real_ns()	({ ktime_to_ns(ktime_get_real()); })
 #endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 5, 0)

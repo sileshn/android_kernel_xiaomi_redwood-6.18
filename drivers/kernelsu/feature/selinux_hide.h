@@ -101,6 +101,8 @@ static void sh_hazptr_free(struct ksu_hide_buf *old_ptr)
 	if (!old_ptr)
 		return;
 
+	smp_mb();
+
 	// acquire it on ALL cpus!
 	// only free it once ALL slots say that their slot no longer contains old ptr
 	// if a reader sleeps while owning a hazard slot, your phone is now a hand warmer.
