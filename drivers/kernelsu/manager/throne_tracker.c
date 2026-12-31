@@ -374,7 +374,9 @@ static void throne_tracker_fn(bool prune_only)
 		if (ksu_is_manager_appid_valid()) {
 			pr_info("manager is uninstalled, invalidate it!\n");
 			ksu_invalidate_manager_uid();
-			goto prune;
+			// Fall through to the scan: another manager may already be
+			// installed, and nothing else would crown it until the next
+			// packages.list update or a reboot.
 		}
 		// No known package name installed; fall back to signature scan
 		// across /data/app so spoofed manager APKs can be crowned.
