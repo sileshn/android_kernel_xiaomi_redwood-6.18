@@ -52,10 +52,7 @@ static __always_inline int ksu_hide_setprocattr_inline(const char *name, void *v
 	if (!should_hide_selinux())
 		return 0;
 
-	if (!size)
-		return 0;
-
-	if (!name)
+	if (!size || !name)
 		return 0;
 
 	constexpr char c[] = "current";
@@ -75,10 +72,7 @@ static __always_inline int ksu_hide_setxattr_inline(const char *name, const void
 	if (!should_hide_selinux())
 		return 0;
 
-	if (!size)
-		return 0;
-
-	if (!name)
+	if (!size|| !name)
 		return 0;
 
 //	pr_info("%s: name: %s value: %s sz: %u \n", __func__, name, (char *)value, size);
@@ -90,12 +84,24 @@ static __always_inline int ksu_hide_setxattr_inline(const char *name, const void
 	if (!str || !str[0])
 		return 0;
 
-	char *t1, *t2;
-	size_t t1_len, t2_len;
-	bool hit1, hit2;
+	if (!ksu_should_destroy_context(str, size, true))
+		return 0;
 
-	if (ksu_check_context_spans(str, size, true, &t1, &t1_len, &t2, &t2_len, &hit1, &hit2) && t1_len)
-		sh_mutate_type_span(t1, t1_len, true);
+// this is wrong, this just fucks up ratelimit, rethink later, also better to catch in userspace
+#if 0 // LINUX_VERSION_CODE >= KERNEL_VERSION(3, 5, 0) && defined(CONFIG_AUDIT)
+	for (int i = 0; i < 16; i++) {
+		struct audit_buffer *ab = audit_log_start(audit_context(), GFP_ATOMIC, AUDIT_SELINUX_ERR);
+		if (!i) {
+			audit_log_format(ab, "op=setxattr invalid_context=");
+			audit_log_n_untrustedstring(ab, str, size);
+		} else
+			audit_log_format(ab, "");
+		audit_log_end(ab);
+	}
+#endif
+	// destroy
+	pr_info_ratelimited("selinux_hide: inode_setxattr: destroy: %.*s\n", size, str);
+	replace_after_second_colon(str, size);
 	return 0;
 }
 
@@ -115,8 +121,9 @@ static __nocfi ssize_t ksu_selinux_transaction_write(struct file *file, const ch
 	if (!current->mm)
 		goto skip_destroy;
 
-	char kbuf[256];
-	size_t len = (size < sizeof(kbuf)) ? size : sizeof(kbuf) - 1;
+	// two cachelines
+	char kbuf[128];
+	size_t len = (size < 128) ? size : 127;
 
 	__builtin_prefetch(buf);
 	if (!!copy_from_user(kbuf, buf, len))
@@ -125,12 +132,12 @@ static __nocfi ssize_t ksu_selinux_transaction_write(struct file *file, const ch
 	kbuf[len] = 0;
 	if (ino == SEL_CONTEXT && ksu_hide_context_inplace(kbuf, len, true)) {
 		buf = (const char __user *)current->mm->start_stack;
-		(void)copy_to_user((void __user *)buf, kbuf, len);
+		(void)copy_to_user(buf, kbuf, len);
 	}
 
 	if (ino == SEL_ACCESS && ksu_hide_context_inplace(kbuf, len, false)) {
 		buf = (const char __user *)current->mm->start_stack;
-		(void)copy_to_user((void __user *)buf, kbuf, len);
+		(void)copy_to_user(buf, kbuf, len);
 	}
 
 	ssize_t ret = selinux_transaction_write_fn(file, buf, size, pos);
@@ -199,7 +206,6 @@ bail_out:
 
 // sel_open_handle_status hijack
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)
-extern struct selinux_state selinux_state;
 #define ksu_selinux_kernel_status_page() selinux_kernel_status_page(&selinux_state)
 #else
 #define ksu_selinux_kernel_status_page() selinux_kernel_status_page()
@@ -250,10 +256,13 @@ static __nocfi int ksu_sel_open_handle_status(struct inode *inode, struct file *
 	if (!should_hide_selinux())
 		return ret;
 
+	assume(!!ksu_fake_status_page);
 	if (unlikely(!ksu_fake_status_page))
 		return ret;
 
 	filp->private_data = ksu_fake_status_page;
+
+	pr_info_ratelimited("selinux_hide: sel_open_handle_status: served fake_page\n");
 	return ret;
 }
 #undef ksu_selinux_kernel_status_page

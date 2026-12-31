@@ -39,9 +39,11 @@ asmlinkage struct page *sh_selinux_kernel_status_page(struct selinux_state *stat
 	if (!should_hide_selinux())
 		return status;
 
+	assume(!!ksu_fake_status_page);
 	if (unlikely(!ksu_fake_status_page))
 		return status;
 
+	pr_info_ratelimited("selinux_hide: selinux_kernel_status_page: served fake_page\n");
 	return ksu_fake_status_page;
 }
 #else
@@ -54,9 +56,11 @@ asmlinkage struct page *sh_selinux_kernel_status_page(void)
 	if (!should_hide_selinux())
 		return status;
 
+	assume(!!ksu_fake_status_page);
 	if (unlikely(!ksu_fake_status_page))
 		return status;
 
+	pr_info_ratelimited("selinux_hide: selinux_kernel_status_page: served fake_page\n");
 	return ksu_fake_status_page;
 }
 #endif
@@ -155,93 +159,99 @@ hook_classic:
 	ksu_init_hook_transaction_ops_write();
 }
 
-static __always_inline int sh_prepare_setxattr_ctx(const char **scontext_p, u32 scontext_len,
-						   char *kbuf, size_t kbuf_size)
+#define SCONTEXT_MAX_LEN 128
+static __always_inline int replace_scontext(char *scontext_copy, const char **scontext, u32 scontext_len)
 {
 	if (!should_hide_selinux())
 		return 0;
 
-	const char *scontext = *scontext_p;
-	if (!scontext || !scontext_len)
-		return 0;
+	if (!!ksu_should_destroy_context(*scontext, scontext_len, true)) {
+		do_useless_alloc(scontext_len);
+		return -EINVAL;
+	}
+	return 0;
 
-	if (likely(scontext_len < kbuf_size)) {
-		memcpy(kbuf, scontext, scontext_len);
-		kbuf[scontext_len] = '\0';
-		ksu_hide_context_inplace(kbuf, scontext_len, true);
-		*scontext_p = kbuf;
+#if 0	// seems useless
+	// everyone will copy
+	// strscpy feels nice on here, but compat version is per-byte.
+	const size_t max_copy = SCONTEXT_MAX_LEN - 1;
+	const size_t sz = (scontext_len < max_copy) ? scontext_len : max_copy;
+	memcpy(scontext_copy, *scontext, sz);
+	scontext_copy[sz] = 0;
+	barrier();
+
+	if (!ksu_should_destroy_context(*scontext, scontext_len, true)) {
+		do_useless_alloc(scontext_len / 4);
 		return 0;
 	}
 
-	if (ksu_should_destroy_context(scontext, scontext_len, true))
+	pr_info_ratelimited("selinux_hide: security_context_to_sid: destroy: %.*s\n", scontext_len, *scontext);
+	if (scontext_len > max_copy) {
+		// we dont care on really huge stuff
+		do_useless_alloc(scontext_len);
 		return -EINVAL;
+	}
 
+	replace_after_second_colon(scontext_copy, scontext_len);
+	*scontext = scontext_copy;
 	return 0;
+#endif
 }
 
 static void *security_context_to_sid_core_fn __read_mostly = nullptr;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)
 __nocfi asmlinkage int sh_security_context_to_sid_core(struct selinux_state *state, const char *scontext, u32 scontext_len, u32 *sid, u32 def_sid, gfp_t gfp_flags, int force)
 {
-	char kbuf[256];
-	int fret = sh_prepare_setxattr_ctx(&scontext, scontext_len, kbuf, sizeof(kbuf));
-	if (fret)
-		return fret;
+#if 0	// seems useless
+	char scontext_copy[SCONTEXT_MAX_LEN];
+	if (!!replace_scontext(scontext_copy, &scontext, scontext_len))
+		return -EINVAL;
+#endif
+	if (!!replace_scontext(nullptr, &scontext, scontext_len))
+		return -EINVAL;
 
-	int ret = reinterpret_fptr(sh_security_context_to_sid_core, security_context_to_sid_core_fn)(state, scontext, scontext_len, sid, def_sid, gfp_flags, force);
-	return ret;
+	return reinterpret_fptr(sh_security_context_to_sid_core, security_context_to_sid_core_fn)(state, scontext, scontext_len, sid, def_sid, gfp_flags, force);
 }
 #else
 __nocfi asmlinkage int sh_security_context_to_sid_core(const char *scontext, u32 scontext_len, u32 *sid, u32 def_sid, gfp_t gfp_flags, int force)
 {
-	char kbuf[256];
-	int fret = sh_prepare_setxattr_ctx(&scontext, scontext_len, kbuf, sizeof(kbuf));
-	if (fret)
-		return fret;
+	if (!!replace_scontext(nullptr, &scontext, scontext_len))
+		return -EINVAL;
 
-	int ret = reinterpret_fptr(sh_security_context_to_sid_core, security_context_to_sid_core_fn)(scontext, scontext_len, sid, def_sid, gfp_flags, force);
-	return ret;
+	return reinterpret_fptr(sh_security_context_to_sid_core, security_context_to_sid_core_fn)(scontext, scontext_len, sid, def_sid, gfp_flags, force);
 }
 #endif
 
 #define SECURITY_CONTEXT_TO_SID_sstate	struct selinux_state *state, const char *scontext, u32 scontext_len, u32 *sid, gfp_t gfp
 __overloaded asmlinkage int sh_security_context_to_sstate(SECURITY_CONTEXT_TO_SID_sstate)
 {
-	char kbuf[256];
-	int fret = sh_prepare_setxattr_ctx(&scontext, scontext_len, kbuf, sizeof(kbuf));
-	if (fret)
-		return fret;
+	if (!!replace_scontext(nullptr, &scontext, scontext_len))
+		return -EINVAL;
 
 	assume(!!&security_context_to_sid);
-	int ret = reinterpret_func(sh_security_context_to_sstate, security_context_to_sid)(state, scontext, scontext_len, sid, gfp);
-	return ret;
+	return reinterpret_func(sh_security_context_to_sstate, security_context_to_sid)(state, scontext, scontext_len, sid, gfp);
 }
 
 #define SECURITY_CONTEXT_TO_SID_gfp	const char *scontext, u32 scontext_len, u32 *sid, gfp_t gfp
 __overloaded asmlinkage int sh_security_context_to_sid_gfp(SECURITY_CONTEXT_TO_SID_gfp)
 {
-	char kbuf[256];
-	int fret = sh_prepare_setxattr_ctx(&scontext, scontext_len, kbuf, sizeof(kbuf));
-	if (fret)
-		return fret;
+	if (!!replace_scontext(nullptr, &scontext, scontext_len))
+		return -EINVAL;
 
 	assume(!!&security_context_to_sid);
-	int ret = reinterpret_func(sh_security_context_to_sid_gfp, security_context_to_sid)(scontext, scontext_len, sid, gfp);
-	return ret;
+	return reinterpret_func(sh_security_context_to_sid_gfp, security_context_to_sid)(scontext, scontext_len, sid, gfp);
 }
 
 #define SECURITY_CONTEXT_TO_SID_legacy	const char *scontext, u32 scontext_len, u32 *sid
 __overloaded asmlinkage int sh_security_context_to_sid_legacy(SECURITY_CONTEXT_TO_SID_legacy)
 {
-	char kbuf[256];
-	int fret = sh_prepare_setxattr_ctx(&scontext, scontext_len, kbuf, sizeof(kbuf));
-	if (fret)
-		return fret;
+	if (!!replace_scontext(nullptr, &scontext, scontext_len))
+		return -EINVAL;
 
 	assume(!!&security_context_to_sid);
-	int ret = reinterpret_func(sh_security_context_to_sid_legacy, security_context_to_sid)(scontext, scontext_len, sid);
-	return ret;
+	return reinterpret_func(sh_security_context_to_sid_legacy, security_context_to_sid)(scontext, scontext_len, sid);
 }
+#undef SCONTEXT_MAX_LEN
 
 #define sh_security_context_to_sid_overloaded _Generic(					\
 (security_context_to_sid),								\

@@ -10,6 +10,7 @@
  */
 
 // selinux_hide's list, hand-rolled hazard pointers via C11 atomics
+// ref: https://gcc.gnu.org/onlinedocs/gcc/_005f_005fatomic-Builtins.html
 
 #ifndef __KSU_H_SELINUX_HIDE
 #define __KSU_H_SELINUX_HIDE
@@ -61,7 +62,7 @@ static void ksu_selinux_hide_alloc_hazptr_slot(void)
 }
 
 // NOTE: can ret null on uninitialized state
-static struct ksu_hide_buf *sh_get_buf(struct ksu_hide_buf **g_buf)
+static struct ksu_hide_buf *sh_get_buf(struct ksu_hide_buf **buf_p)
 {
 	// reader has to pin its own slot
 	preempt_disable();
@@ -69,10 +70,19 @@ static struct ksu_hide_buf *sh_get_buf(struct ksu_hide_buf **g_buf)
 	struct ksu_hide_buf *buf;
 
 check_buf:
-	buf = __atomic_load_n(g_buf, __ATOMIC_ACQUIRE);
+	buf = __atomic_load_n(buf_p, __ATOMIC_ACQUIRE);
 	__atomic_store_n(slot, buf, __ATOMIC_RELEASE);
 
-	if (buf != __atomic_load_n(g_buf, __ATOMIC_SEQ_CST))
+	/**
+	 * yeah it has to be acquire here
+	 * 1. check contents of buf_p (acq)
+	 * 2. publish hazard on slot (rel)
+	 * 3. full memory barrier as per hazptr_acquire.
+	 * 4. check if buf_p still contains buf (acq)
+	 * ref: https://lore.kernel.org/lkml/f63560c3-e1bc-4c66-a72d-307ff386fe77@paulmck-laptop/
+	 */
+	smp_mb(); // __atomic_thread_fence(__ATOMIC_SEQ_CST);
+	if (buf != __atomic_load_n(buf_p, __ATOMIC_ACQUIRE))
 		goto check_buf;
 
 	return buf;
@@ -234,7 +244,7 @@ static void ksu_add_shit_to_list(u32 cmd, const char *args[])
 	if (!args || !args[0])
 		return;
 
-	mutex_lock_guard(&selinux_hide_list_mutex);
+	lock_guard(mutex, &selinux_hide_list_mutex);
 
 	int argc = sepol_expected_argc(cmd);
 
@@ -415,5 +425,46 @@ static __always_inline bool ksu_should_destroy_context(const char *str, size_t l
 	return ksu_check_context_spans((char *)str, limit_in, types_only,
 				       &t1, &t1_len, &t2, &t2_len, &hit1, &hit2);
 }
+
+static __always_inline void replace_after_second_colon(char *str, size_t bound)
+{
+	if (!str)
+		return;
+
+	const char *first = __builtin_memchr(str, ':', bound);
+	if (!first)
+		return;
+
+	char *second = __builtin_memchr(first + 1, ':', bound - (first + 1 - str));
+	if (!second || !second[1] || !second[2])
+		return;
+
+	second[1] = (second[1] == 'z') ? 'y' : 'z';
+	second[2] = second[1];
+}
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpragmas"
+#pragma GCC diagnostic ignored "-Walloca"
+static noinline void do_useless_alloc(size_t sz)
+{
+	char random[4];
+	get_random_bytes((void *)&random, 4);
+
+	uint8_t *s = (uint8_t *)&random;
+	int n = ((s[0] ?: 64) + (s[1] ?: 32) + (s[2] ?: 16) + (s[3] ?: 8)) / 2;
+	char *stack = __builtin_alloca(n);
+
+	if (sz > 256)
+		sz = 256;
+
+	char *heap = kmalloc(sz * 4 + n, GFP_KERNEL);
+	memset_explicit(stack, s[1], n);
+	if (!heap)
+		return;
+	memset_explicit(heap, s[0], sz * 4 + n);
+	kfree(heap);
+}
+#pragma GCC diagnostic pop
 
 #endif

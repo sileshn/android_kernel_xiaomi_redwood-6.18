@@ -14,21 +14,24 @@
 #include <linux/hardirq.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
+#include <linux/mutex.h>
 #include <linux/uaccess.h>
+#include <linux/slab.h>
 #include <linux/smp.h>
+#include <linux/stop_machine.h>
 #include <linux/version.h>
 #include <linux/vmalloc.h>
 
 /**
  * pause_machine - run master_fn on master CPU then run slave_fn on slave CPUs
- *			after an IPI+atomic synchronization barrier
+ *			after an atomic synchronization barrier
  *
  * @master_fn:	int (*)(void *), executed on master
  * @master_arg:	(void *) argument to master_fn.
  * @slave_fn:	void (*)(void *), optional, executed on slave after master releases barrier
  * @slave_arg:	(void *) argument to slave_fn.
  *
- * Disables CPU hotplug to keep the number of CPUs stable, IPI calls a callback to other
+ * Disables CPU hotplug to keep the number of CPUs stable, executes a callback to other
  * online CPUs, and waits for entry confirmation before executing @master_fn.
  *
  * Slave CPUs spin waits at the barrier until master finishes master_fn. at release, it can
@@ -43,16 +46,17 @@
  * 	- brittle code.
  *	- do not mistake this for stop_machine, this has way weaker guarantees.
  *	- master is preemptible and irqs are still enabled. caller's responsibility on what to do.
- *	- slave is not preemptible, inside callback (smp_call_function), slave_fn should NOT sleep.
+ *	- slave is not preemptible, inside callback (stop_one_cpu_nowait), slave_fn should NOT sleep.
  * 	- If only one CPU is online, @master_fn is executed directly without dispatching slave callbacks.
  *
  * Usecase:
  *	- exclusive execution but sleepable+interruptible (alloc, pagefaults, whatever, j-j-just be fast :p)
- *	- implicit single cpu-pinning (no cpu to migrate to, slaves are spinning)
- *	- quick entry/teardown compared to stop_machine
+ *	- implicit single cpu-pinning (no other cpu to migrate to, slaves are spinning and !preemptible)
  *
  * Changelog:
  *	- move out synchronization stuff dedicatedly (261214)
+ *	- IPI (smp_call_function) -> migration (stop_one_cpu_nowait) (261228)
+ *	- ^ fixes deadlocks with spinlocks (spinlock held by interruptible slave issue)
  *
  * stop_machine at home:
  */
@@ -78,7 +82,7 @@ static int smp_hold_slaves(void *data)
 	while (__atomic_load_n(&ctx->release, __ATOMIC_ACQUIRE) == sync_spin)
 		cpu_relax();
 
-	pr_info("%s: comm: %s pid: %d \n", __func__, current->comm, current->pid);
+	// pr_info("%s: comm: %s pid: %d \n", __func__, current->comm, current->pid);
 	if (ctx->slave_fn)
 		ctx->slave_fn(ctx->slave_arg);
 
@@ -89,7 +93,7 @@ static int smp_hold_slaves(void *data)
 static int pause_machine(int (*master_fn)(void *), void *master_arg, void (*slave_fn)(void *), void *slave_arg)
 {
 	might_sleep();
-	mutex_lock_guard(&pause_machine_mutex);
+	lock_guard(mutex, &pause_machine_mutex);
 
 	cpu_hotplug_disable();
 	barrier();
@@ -110,10 +114,15 @@ static int pause_machine(int (*master_fn)(void *), void *master_arg, void (*slav
 	ctx.release = sync_spin;
 	ctx.remaining = other_cpus;
 
-	struct cpu_stop_work *work __zoffstack(nr_cpu_ids * sizeof(*work));
-	preempt_disable();
+	// nr_cpu_ids is to handle the state where cpus are disabled before us
+	struct cpu_stop_work *work = kcalloc(nr_cpu_ids, sizeof(*work), GFP_KERNEL);
+	if (!work) {
+		cpu_hotplug_enable();
+		return -ENOMEM;
+	}
 
 	// we'd be implicitly pinned.
+	preempt_disable();
 	unsigned int master_cpu = smp_processor_id();
 	unsigned int cpu;
 	for_each_online_cpu(cpu) {
@@ -121,17 +130,18 @@ static int pause_machine(int (*master_fn)(void *), void *master_arg, void (*slav
 			continue;
 		stop_one_cpu_nowait(cpu, smp_hold_slaves, &ctx, &work[cpu]);
 	}
-	preempt_enable();
 
 	while (__atomic_load_n(&ctx.entered, __ATOMIC_ACQUIRE) != other_cpus)
 		cpu_relax();
 
+	preempt_enable();
 	int result = master_fn(master_arg);
 
 	__atomic_store_n(&ctx.release, sync_free, __ATOMIC_RELEASE);
 	while (__atomic_load_n(&ctx.remaining, __ATOMIC_ACQUIRE) > 0)
 		cpu_relax();
 
+	kfree(work);
 	cpu_hotplug_enable();
 	return result;
 }

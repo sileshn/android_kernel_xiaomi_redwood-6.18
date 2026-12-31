@@ -36,6 +36,7 @@
  *	- wire up sys_faccessat->user_path_at_empty branch for < 4.17. (261119)
  *	- wire up sys_faccessat->user_path_at branch for < 4.2. (261121)
  *	- overload do_execve_common for < 3.19. (261122)
+ *	- wire up sys_faccessat->user_path_at branch for >= 6.11, do_faccessat can get inlined. (261229)
  *
  * NOTES:
  *	- not everyone is expected to understand how this works.
@@ -108,6 +109,14 @@ __notail asmlinkage long ksu_do_faccessat(int dfd, const char __user *filename, 
 	return ksu_do_faccessat(dfd, filename, mode);
 }
 #endif // 5.7+ || faccessat2
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+__notail asmlinkage int ksu_user_path_at(int dfd, const char __user *filename, unsigned flags, struct path *path)
+{
+	ksu_handle_faccessat(&dfd, &filename, nullptr, nullptr);
+	return ksu_user_path_at(dfd, filename, flags, path);
+}
+#endif // >= 6.11
 
 // vfs_statx, vfs_fstatat
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 18, 0) || defined(KSU_HAS_VFS_STATX2)
@@ -198,7 +207,7 @@ __overloaded __notail asmlinkage int ksu_do_execve_common_char(const char *filen
 
 #define get_ksym_size32(addr)	get_ksym_size(addr, (32 * sizeof(uint32_t)))
 
-#define ksu_self_patch_hook(hook_fn, tgt) ({									\
+#define self_patch_hook(hook_fn, tgt) ({									\
 	uintptr_t hook_p = kernel_function_lookup(hook_fn);							\
 	int ret = arm64_branch_patch_trampolined(hook_p, get_ksym_size32(hook_p), hook_p, tgt, false);		\
 	pr_info("self_patch_hook: %s ret: %d \n", #hook_fn, ret);						\
@@ -209,7 +218,7 @@ __overloaded __notail asmlinkage int ksu_do_execve_common_char(const char *filen
 	arm64_b_or_bl_patch(callsite, get_ksym_size32(callsite), symbol_addr, (uintptr_t)hook)
 
 #if 0 /* old impl */
-#define ksu_self_patch_hook(hook_fn, tgt) ({							\
+#define self_patch_hook(hook_fn, tgt) ({							\
 	uintptr_t hook_p = kernel_function_lookup(hook_fn);					\
 	int ret = arm64_b_or_bl_patch(hook_p, get_ksym_size32(hook_p), hook_p, tgt);	\
 	pr_info("patch_hook: %s ret: %d \n", #hook_fn, ret);					\
@@ -279,7 +288,7 @@ not_compatible3:;
 		return -ENOENT;
 
 	// patch our hook handler first
-	ret = ksu_self_patch_hook(ksu_do_faccessat, symbol_addr);
+	ret = self_patch_hook(ksu_do_faccessat, symbol_addr);
 	if (ret)
 		return ret;
 
@@ -299,6 +308,34 @@ unhook_sct:
 	return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static int bl_hook_user_path_at(void)
+{
+	int ret;
+	uintptr_t trampoline = 0x0;
+	uintptr_t target_callsite = syscall_lookup("sys_faccessat");
+	uintptr_t symbol_addr = kallsyms_lookup_retry("user_path_at");
+	if (!symbol_addr)
+		return -ENOENT;
+
+	// patch our hook handler first
+	ret = self_patch_hook(ksu_user_path_at, symbol_addr);
+	if (ret)
+		return ret;
+
+	ret = arm64_branch_patch_trampolined_reusable(&trampoline, target_callsite, symbol_addr, (uintptr_t)&ksu_user_path_at);
+	pr_info("hook_site: sys_faccessat->user_path_at ret: %d \n", ret);
+	if (ret)
+		return ret;
+
+	restore_syscall((void *)&aarch64_faccessat, __AARCH64_faccessat, (void *)hook_aarch64_faccessat, native_sct);
+#if defined(CONFIG_COMPAT)
+	restore_syscall((void *)&armeabi_faccessat, __ARMEABI_faccessat, (void *)hook_armeabi_faccessat, compat_sct);
+#endif
+	return 0;
+}
+#endif // >= 6.11
+
 static int bl_hook_vfs_statx(void)
 {
 	int ret;
@@ -313,7 +350,7 @@ static int bl_hook_vfs_statx(void)
 		return -ENOENT;
 
 	// patch our hook handler first
-	ret = ksu_self_patch_hook(ksu_vfs_statx, symbol_addr);
+	ret = self_patch_hook(ksu_vfs_statx, symbol_addr);
 	if (ret)
 		return ret;
 
@@ -350,7 +387,7 @@ static int bl_hook_vfs_fstatat(void)
 		return -ENOENT;
 
 	// patch our hook handler first
-	ret = ksu_self_patch_hook(ksu_vfs_fstatat, symbol_addr);
+	ret = self_patch_hook(ksu_vfs_fstatat, symbol_addr);
 	if (ret)
 		return ret;
 
@@ -394,7 +431,7 @@ static int bl_hook_do_execveat_common(void)
 		return -ENOENT;
 
 	// patch our hook handler first
-	ret = ksu_self_patch_hook(ksu_do_execveat_common, symbol_addr);
+	ret = self_patch_hook(ksu_do_execveat_common, symbol_addr);
 	if (ret)
 		return ret;
 
@@ -442,7 +479,7 @@ static int bl_hook_do_execve_file(void)
 		return -ENOENT;
 
 	// patch our hook handler first
-	ret = ksu_self_patch_hook(ksu_do_execve_file, symbol_addr);
+	ret = self_patch_hook(ksu_do_execve_file, symbol_addr);
 	if (ret)
 		return ret;
 
@@ -504,9 +541,9 @@ static int bl_hook_do_execve_common(void)
 
 	// patch our hook handler first
 	if (!do_execve_common_type)
-		ret = ksu_self_patch_hook(ksu_do_execve_common_char, symbol_addr);
+		ret = self_patch_hook(ksu_do_execve_common_char, symbol_addr);
 	else
-		ret = ksu_self_patch_hook(ksu_do_execve_common_struct, symbol_addr);
+		ret = self_patch_hook(ksu_do_execve_common_struct, symbol_addr);
 	if (ret)
 		return ret;
 
@@ -544,7 +581,7 @@ static int bl_hook_execve(void)
 }
 
 #undef patch_arm64_branches
-#undef ksu_self_patch_hook
+#undef self_patch_hook
 #undef kernel_function_lookup
 #undef syscall_lookup
 #undef get_ksym_size32
@@ -556,6 +593,10 @@ static int bl_hack_init_thread(void *data)
 		return -EAGAIN;
 
 	bool faccessat = !!!bl_hook_faccessat();
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+	if (!faccessat)
+		faccessat = !!!bl_hook_user_path_at();
+#endif
 	bool newfstatat = !!!bl_hook_newfstatat();
 	bool execve = !!!bl_hook_execve();
 
@@ -576,8 +617,8 @@ static int ksu_branch_link_patch_init()
 
 	/**
 	 * we move sucompat hook initialization to a kthread
-	 * due to it falling back to a bruteforce ksym lookup if !kprobes
-	 * it somewhat takes 0.5 ~ 1s to scan whole kernel _stext to _etext
+	 * due to its possibility to fall back to a bruteforce ksym lookup
+	 * it can take 0.5s to scan whole kernel _stext to _etext
 	 * so this better be offloaded
 	 */
 	kworker_poll(bl_hack_init_thread, nullptr, 5000);

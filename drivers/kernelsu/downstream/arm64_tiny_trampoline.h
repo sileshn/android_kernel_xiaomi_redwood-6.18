@@ -133,7 +133,7 @@ bail:;
 	return 0;
 }
 
-static int create_landing_pad_kernel_core(uintptr_t *input)
+static int create_landing_pad_kernel_core(void *input)
 {
 	uintptr_t *target_p = input;
 	const uintptr_t target = *target_p;
@@ -143,8 +143,6 @@ static int create_landing_pad_kernel_core(uintptr_t *input)
 		pr_info("%s: target unreachable!\n", __func__);
 		return -ENOENT;
 	}
-
-	mutex_lock_guard(text_mutex_p);
 
 	uintptr_t cave_end;
 	int ret = hunt_entry_text_code_cave((void *)&cave_end);
@@ -183,35 +181,37 @@ static DEFINE_MUTEX(trampoline_routine_mutex);
 
 nodiscard static uintptr_t create_landing_pad_kernel(uintptr_t target)
 {
-	uintptr_t target_copy = target;
+	volatile uintptr_t buf = target;
 	if (!target)
 		return 0x0;
 
-	mutex_lock_guard(&trampoline_routine_mutex);
-	int res = create_landing_pad_kernel_core(&target_copy);
+	lock_guard(mutex, text_mutex_p);
+	lock_guard(mutex, &trampoline_routine_mutex);
+
+	// whole code cave scan and patching routine will be done on a single cpu.
+	// buf contains trampoline_start on success, slave callback will flush caches
+	int res = pause_machine(create_landing_pad_kernel_core, (void *)&buf, flush_caches_byref, (void *)&buf);
 	if (res)
 		return 0x0;
 
-	return target_copy;
+	kick_all_cpus_sync();
+	return buf;
 }
 
 #define NOP_COUNT 32
-#define __tt_stringify2(x) #x
-#define __tt_stringify(x) __tt_stringify2(x)
 asm(
 ".text						\n"
 ".p2align 4					\n" // aligned to 2^4, trampoline is 16 bytes
 ".global arm64_nop_bank				\n"
 "arm64_nop_bank:				\n"
-	".rept "__tt_stringify(NOP_COUNT)"	\n"
+	".rept "__stringify(NOP_COUNT)"		\n"
 	"nop					\n"
 	".endr					\n"
 );
-#undef __tt_stringify
-#undef __tt_stringify2
 extern uint128_t arm64_nop_bank[];
 constexpr unsigned int arm64_nop_bank_max = NOP_COUNT / 4; // 4 nops per trampoline
 static unsigned int arm64_nop_bank_curr = 0;
+#undef NOP_COUNT
 
 // tiny bump allocator, locally owned nops
 nodiscard static uintptr_t create_landing_pad_local(uintptr_t target)
@@ -219,7 +219,7 @@ nodiscard static uintptr_t create_landing_pad_local(uintptr_t target)
 	if (!target)
 		return 0x0;
 
-	mutex_lock_guard(&trampoline_routine_mutex);
+	lock_guard(mutex, &trampoline_routine_mutex);
 	might_sleep();
 
 	if (arm64_nop_bank_curr >= arm64_nop_bank_max) {
