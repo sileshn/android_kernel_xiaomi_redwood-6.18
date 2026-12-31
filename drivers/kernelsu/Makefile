@@ -13,8 +13,8 @@ $(info -- KDIR: $(KDIR))
 $(info -- MDIR: $(MDIR))
 
 # KSU VERSION
-KSU_VERSION := 33757
-KSU_VERSION_TAG := v3.4.2
+KSU_VERSION := 33808
+KSU_VERSION_TAG := v3.5.0
 
 ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
 ccflags-y += -DKSU_VERSION_TAG=\"$(KSU_VERSION_TAG)\"
