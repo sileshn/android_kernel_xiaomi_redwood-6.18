@@ -5371,6 +5371,13 @@ static void _sde_kms_pm_suspend_idle_helper(struct sde_kms *sde_kms,
 			else
 				sde_encoder_idle_request(conn->encoder);
 		}
+
+		if (sde_enc && sde_enc->vblank_enabled) {
+			sde_encoder_wait_for_event(conn->encoder, MSM_ENC_VBLANK);
+			if (priv->event_thread[crtc_id].thread)
+				kthread_flush_worker(
+					&priv->event_thread[crtc_id].worker);
+		}
 	}
 	drm_connector_list_iter_end(&conn_iter);
 

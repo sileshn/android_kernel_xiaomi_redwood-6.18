@@ -7947,6 +7947,10 @@ int msm_comm_memory_prefetch(struct msm_vidc_inst *inst)
 		return -EINVAL;
 	}
 
+	/* The dma-buf secure heaps allocate on demand and have no prefetch. */
+	if (!inst->smem_ops->smem_prefetch)
+		return 0;
+
 	if (inst->memory_ops & MEMORY_PREFETCH) {
 		s_vpr_h(inst->sid, "%s: prefetch done already\n", __func__);
 		return 0;
@@ -7977,7 +7981,8 @@ int msm_comm_memory_drain(struct msm_vidc_inst *inst)
 		return -EINVAL;
 	}
 
-	if (!(inst->memory_ops & MEMORY_PREFETCH))
+	if (!inst->smem_ops->smem_drain ||
+	    !(inst->memory_ops & MEMORY_PREFETCH))
 		return 0;
 
 	rc = inst->smem_ops->smem_drain(inst);

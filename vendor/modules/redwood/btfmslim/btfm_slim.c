@@ -203,6 +203,7 @@ int btfm_slim_disable_ch(struct btfmslim *btfmslim, struct btfmslim_ch *ch,
 	int ret = -1;
 	int i = 0;
 	int chipset_ver = 0;
+	bool connected = true;
 	struct btfmslim_ch *chan = ch;	/* 'ch' is advanced by the loop below */
 	uint32_t ch_rate;
 
@@ -226,6 +227,7 @@ int btfm_slim_disable_ch(struct btfmslim *btfmslim, struct btfmslim_ch *ch,
 				true, false);
 		if (ret != 0)
 			BTFMSLIM_ERR("slim_stream_unprepare failed %d", ret);
+		connected = false;
 	}
 
 	ret = slim_stream_disable(chan->dai.sruntime);
@@ -237,11 +239,12 @@ int btfm_slim_disable_ch(struct btfmslim *btfmslim, struct btfmslim_ch *ch,
 					true, false);
 			if (ret != 0)
 				BTFMSLIM_ERR("slim_stream_unprepare failed %d", ret);
+			connected = false;
 		}
 	}
 
-	/* free the ports allocated to the stream */
-	ret = slim_stream_unprepare_disconnect_port(chan->dai.sruntime, false, true);
+	/* Free the ports, and don't leave a call port connected for the next stream. */
+	ret = slim_stream_unprepare_disconnect_port(chan->dai.sruntime, connected, true);
 	if (ret != 0)
 		BTFMSLIM_ERR("slim_stream_unprepare failed returned val = %d", ret);
 
