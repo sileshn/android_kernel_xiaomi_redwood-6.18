@@ -1091,6 +1091,22 @@ int icnss_call_driver_uevent(struct icnss_priv *priv,
 	return priv->ops->uevent(&priv->pdev->dev, &uevent_data);
 }
 
+/*
+ * Recovery never starts the modem, so there is no DMS to wait for. The
+ * bootloader only passes androidboot.force_normal_boot=1 for a normal boot.
+ */
+static bool icnss_in_recovery(void)
+{
+	struct device_node *np = of_find_node_by_path("/chosen");
+	const char *args;
+	bool recovery = false;
+
+	if (np && !of_property_read_string(np, "bootargs", &args))
+		recovery = !strstr(args, "androidboot.force_normal_boot=1");
+	of_node_put(np);
+	return recovery;
+}
+
 static int icnss_setup_dms_mac(struct icnss_priv *priv)
 {
 	int i;
@@ -1104,7 +1120,7 @@ static int icnss_setup_dms_mac(struct icnss_priv *priv)
 	 * Without the modem there is no DMS: carry on with the firmware MAC
 	 * instead of taking the whole system down.
 	 */
-	if (priv->use_nv_mac) {
+	if (priv->use_nv_mac && !icnss_in_recovery()) {
 		for (i = 0; i < ICNSS_DMS_QMI_CONNECTION_WAIT_RETRY; i++) {
 			if (priv->dms.mac_valid)
 				break;
